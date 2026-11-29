@@ -29,6 +29,11 @@ main{flex:1;display:flex;min-height:0}
 #chartWrap{flex:1;min-width:0;position:relative}
 #chartWrap{display:flex;flex-direction:column}
 #chart{position:relative;flex:1;min-height:0}
+.seg{display:inline-flex;flex:none}
+.seg button{border-radius:0;white-space:nowrap}
+.seg button:first-child{border-radius:6px 0 0 6px}
+.seg button:last-child{border-radius:0 6px 6px 0;border-left:0}
+.seg button.sel{background:#2bc4a0;border-color:#2bc4a0;color:#06101e;font-weight:700}
 #ov{position:absolute;left:0;top:0;pointer-events:none;z-index:1}
 #macd{height:32%;display:none;border-top:1px solid var(--line)}
 #legend{position:absolute;left:8px;top:6px;z-index:2;font-size:12px;color:var(--mut);pointer-events:none;font-variant-numeric:tabular-nums}
@@ -73,7 +78,7 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 <body>
 <header>
   <select id="sym" aria-label="Símbolo"></select>
-  <span class="price" id="px">–</span><span class="chg" id="chg"></span><button id="cur">₲ Guaraníes</button><button id="out" style="display:none">Salir</button><button id="inst" style="display:none">⬇ Instalar</button><span id="venc" style="color:var(--mut);font-size:12px"></span>
+  <span class="price" id="px">–</span><span class="chg" id="chg"></span><span class="seg" id="curSel"><button data-c="USD">US$ Dólar</button><button data-c="PYG">₲ Guaraníes</button></span><button id="out" style="display:none">Salir</button><button id="inst" style="display:none">⬇ Instalar</button><span id="venc" style="color:var(--mut);font-size:12px"></span>
   <div class="grp" id="tfs"></div>
   <div class="grp" id="inds"></div>
   <div class="grp" id="tools"></div>
@@ -288,7 +293,7 @@ let meas=null, measSig='';
 const ov=$('ov'), octx=ov.getContext('2d');
 const durTxt=s=>{s=Math.abs(Math.round(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;
   return d?`${d}d ${h}h`:h?`${h}h ${m}m`:m?`${m}m${x?` ${x}s`:''}`:`${x}s`};
-const money=v=>cur==='PYG'&&rate?fmt(v):'US$ '+(v>=100?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):fmt(v));
+const money=v=>cur==='PYG'&&rate?fmt(v):'US$ '+(v>=1?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):v.toPrecision(4));
 function drawMeas(){
   const el=$('chart'),w=el.clientWidth,h=el.clientHeight,dpr=window.devicePixelRatio||1;
   if(!w||!h)return;
@@ -382,7 +387,8 @@ const axisFmt=p=>cur==='PYG'&&rate?Math.round(p*rate).toLocaleString('es-PY'):(M
 function applyCur(){
   chart.applyOptions({localization:{priceFormatter:axisFmt}});
   macdChart.applyOptions({localization:{priceFormatter:axisFmt}});
-  $('cur').classList.toggle('on',cur==='PYG');
+  const eff=cur==='PYG'&&rate?'PYG':'USD';
+  $('curSel').querySelectorAll('button').forEach(b=>b.classList.toggle('sel',b.dataset.c===eff));
   $('alPx').placeholder='Precio de alerta ('+(cur==='PYG'?'₲':'USD')+')';
   paintLegend(); if(candles.length)updTop(candles[candles.length-1].close); tickers(); drawAlerts();
 }
@@ -390,8 +396,9 @@ async function getRate(){
   try{const r=await fetch('https://open.er-api.com/v6/latest/USD');const j=await r.json();
     if(j&&j.rates&&j.rates.PYG){rate=j.rates.PYG;store.set('rate',rate);applyCur()}}catch(e){}
 }
-$('cur').onclick=()=>{
-  if(cur==='USD'){
+$('curSel').onclick=e=>{
+  const c=e.target.dataset.c; if(!c)return;
+  if(c==='PYG'){
     if(!rate){toast('Aún no hay cotización, intenta de nuevo en unos segundos');getRate();return}
     cur='PYG';toast('1 USD = ₲ '+Math.round(rate).toLocaleString('es-PY'));
   }else cur='USD';
