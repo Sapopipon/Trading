@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Gráficos en vivo</title>
+<title>Trading en vivo</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#10151c">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trading">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#10151c;--panel:#161d27;--line:#243040;--tx:#d8e0ea;--mut:#7f8da0;--up:#2bc4a0;--dn:#f0617a;--ac:#5aa2ff;color-scheme:dark}
@@ -65,7 +72,7 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 <body>
 <header>
   <select id="sym" aria-label="Símbolo"></select>
-  <span class="price" id="px">–</span><span class="chg" id="chg"></span><button id="cur">₲ Guaraníes</button><button id="out" style="display:none">Salir</button>
+  <span class="price" id="px">–</span><span class="chg" id="chg"></span><button id="cur">₲ Guaraníes</button><button id="out" style="display:none">Salir</button><button id="inst" style="display:none">⬇ Instalar</button>
   <div class="grp" id="tfs"></div>
   <div class="grp" id="inds"></div>
   <div class="grp" id="tools"></div>
@@ -415,6 +422,13 @@ const API='https://tradin.conectando.top:8443';
   setInterval(chk,120000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});
 })();
+
+// ---- Instalable como aplicación
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+let instEv=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;if(!matchMedia('(display-mode: standalone)').matches)$('inst').style.display=''});
+$('inst').onclick=async()=>{if(!instEv)return;instEv.prompt();await instEv.userChoice;instEv=null;$('inst').style.display='none'};
+window.addEventListener('appinstalled',()=>{$('inst').style.display='none';toast('Aplicación instalada')});
 </script>
 </body>
 </html>
