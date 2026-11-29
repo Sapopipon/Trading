@@ -37,6 +37,12 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 .al button{padding:0 6px;border:0;background:none;color:var(--dn)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ac);color:#06101e;padding:10px 16px;border-radius:8px;font-weight:600;display:none;z-index:9}
 #state{color:var(--mut);font-size:12px}
+#gate{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px}
+#gate .box{width:100%;max-width:320px;display:flex;flex-direction:column;gap:10px}
+#gate h2{margin:0 0 6px;font-size:20px}
+#gate input{width:100%;padding:10px}
+#gate button{padding:10px;background:var(--ac);border-color:var(--ac);color:#06101e;font-weight:700}
+#gMsg{color:var(--dn);min-height:18px;font-size:13px}
 @media(max-width:760px){
  header{padding:6px 8px;gap:6px 10px}
  header .grp{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none;padding-bottom:1px}
@@ -59,7 +65,7 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 <body>
 <header>
   <select id="sym" aria-label="Símbolo"></select>
-  <span class="price" id="px">–</span><span class="chg" id="chg"></span>
+  <span class="price" id="px">–</span><span class="chg" id="chg"></span><button id="cur">₲ Guaraníes</button><button id="out" style="display:none">Salir</button>
   <div class="grp" id="tfs"></div>
   <div class="grp" id="inds"></div>
   <div class="grp" id="tools"></div>
@@ -77,6 +83,10 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
     </div>
   </aside>
 </main>
+<div id="gate"><div class="box"><h2>Iniciar sesión</h2>
+  <input id="gMail" type="text" placeholder="Usuario" autocomplete="username" autocapitalize="none">
+  <input id="gPass" type="password" placeholder="Contraseña" autocomplete="current-password">
+  <button id="gBtn">Entrar</button><div id="gMsg"></div></div></div>
 <div id="toast"></div>
 <script>
 const REST='https://data-api.binance.vision/api/v3', WS='wss://data-stream.binance.vision/ws/';
@@ -143,7 +153,8 @@ function paintInd(){
   rsi.setData(on.rsi?RSI(candles):[]);
   paintMacd();
 }
-const fmt=v=>v>=100?v.toFixed(2):v>=1?v.toFixed(3):v.toPrecision(4);
+let cur=store.get('cur','USD'), rate=store.get('rate',null);
+const fmt=v=>cur==='PYG'&&rate?'₲ '+Math.round(v*rate).toLocaleString('es-PY'):(v>=100?v.toFixed(2):v>=1?v.toFixed(3):v.toPrecision(4));
 function paintLegend(c){ if(!c)c=candles[candles.length-1]; if(!c)return;
   $('legend').textContent=`${sym} · ${tf}   A ${fmt(c.open)}  Máx ${fmt(c.high)}  Mín ${fmt(c.low)}  C ${fmt(c.close)}`; }
 chart.subscribeCrosshairMove(p=>{const d=p.seriesData&&p.seriesData.get(cs);paintLegend(d)});
@@ -223,8 +234,9 @@ function checkAlerts(p){
   store.set('alerts',alerts);drawAlerts();
 }
 $('alAdd').onclick=()=>{
-  const p=parseFloat($('alPx').value),c=candles[candles.length-1];
+  let p=parseFloat($('alPx').value);const c=candles[candles.length-1];
   if(!p||!c)return;
+  if(cur==='PYG'&&rate)p=p/rate;
   alerts.push({s:sym,p,dir:p>c.close?1:-1});store.set('alerts',alerts);$('alPx').value='';drawAlerts();
   try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
 };
@@ -307,6 +319,102 @@ chart.subscribeClick(p=>{
 
 $('macd').style.display=on.macd?'block':'none';
 $('sym').value=sym;markTf();markInd();drawAlerts();load();tickers();setInterval(tickers,15000);
+
+// ---- Moneda: dólares o guaraníes (cotización de referencia desde open.er-api.com)
+const axisFmt=p=>cur==='PYG'&&rate?Math.round(p*rate).toLocaleString('es-PY'):(Math.abs(p)>=100?p.toFixed(2):Math.abs(p)>=1?p.toFixed(3):p.toPrecision(4));
+function applyCur(){
+  chart.applyOptions({localization:{priceFormatter:axisFmt}});
+  macdChart.applyOptions({localization:{priceFormatter:axisFmt}});
+  $('cur').classList.toggle('on',cur==='PYG');
+  $('alPx').placeholder='Precio de alerta ('+(cur==='PYG'?'₲':'USD')+')';
+  paintLegend(); if(candles.length)updTop(candles[candles.length-1].close); tickers(); drawAlerts();
+}
+async function getRate(){
+  try{const r=await fetch('https://open.er-api.com/v6/latest/USD');const j=await r.json();
+    if(j&&j.rates&&j.rates.PYG){rate=j.rates.PYG;store.set('rate',rate);applyCur()}}catch(e){}
+}
+$('cur').onclick=()=>{
+  if(cur==='USD'){
+    if(!rate){toast('Aún no hay cotización, intenta de nuevo en unos segundos');getRate();return}
+    cur='PYG';toast('1 USD = ₲ '+Math.round(rate).toLocaleString('es-PY'));
+  }else cur='USD';
+  store.set('cur',cur);applyCur();
+};
+getRate();setInterval(getRate,1800000);applyCur();
+
+// ---- Acceso y avisos con tu propio servidor (pon aquí la dirección de tu DuckDNS)
+const API='https://tradin.conectando.top:8443';
+(function(){
+  if(API.includes('TUNOMBRE'))return; // sin configurar: la app funciona sola, como antes
+  const g=$('gate'),msg=$('gMsg'); g.style.display='flex';
+  let tok=store.get('tok',null), vapid='';
+  const api=async(path,method='GET',body)=>{
+    const r=await fetch(API+path,{method,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:body?JSON.stringify(body):undefined});
+    if(r.status===401&&path!=='/api/login'){logout();throw new Error('sesión cerrada')}
+    return r;
+  };
+  function logout(){tok=null;store.set('tok',null);g.style.display='flex';$('out').style.display='none'}
+
+  // Con servidor, él vigila las alertas y avisa por notificación push
+  checkAlerts=()=>{}; checkMove=()=>{};
+  drawAlerts=function(){
+    $('alList').innerHTML=alerts.filter(a=>a.s===sym).map(a=>`<div class="al"><span>${a.dir>0?'▲':'▼'} ${fmt(a.p)}</span><button data-id="${a.id}" aria-label="Borrar alerta">✕</button></div>`).join('');
+    $('alList').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await api('/api/alerts/'+b.dataset.id,'DELETE');alerts=alerts.filter(x=>x.id!==b.dataset.id);drawAlerts()});
+  };
+  const addAlert=async v=>{
+    const c=candles[candles.length-1];
+    let p=parseFloat(cur==='PYG'?String(v).replace(/[.,\s]/g,''):String(v).replace(',','.'));
+    if(!p||!c)return; if(cur==='PYG'&&rate)p/=rate;
+    const r=await api('/api/alerts','POST',{s:sym,p,dir:p>c.close?1:-1});
+    if(r.ok){alerts.push(await r.json());drawAlerts();toast('Alerta creada')}else toast('No se pudo crear la alerta');
+  };
+  $('alAdd').onclick=()=>{addAlert($('alPx').value);$('alPx').value=''};
+  const ab=document.createElement('button');ab.textContent='🔔 Alerta';
+  ab.onclick=()=>{const v=prompt('Precio de alerta para '+sym+' ('+(cur==='PYG'?'₲':'USD')+')');if(v)addAlert(v)};
+  $('mv').appendChild(ab);
+
+  const mvSave=()=>api('/api/move','PUT',{on:mvOn,pct:mvPct});
+  $('mvSel').onchange=e=>{mvPct=+e.target.value;mvSave()};
+  $('mvBtn').onclick=()=>{mvOn=!mvOn;$('mvBtn').classList.toggle('on',mvOn);mvSave();toast(mvOn?`Avisos activados: cada ${mvPct}% en todas las monedas`:'Avisos desactivados')};
+
+  const orig=store.set; store.set=(k,v)=>{orig(k,v);if(k==='dr'&&tok)api('/api/data/drawings','PUT',{v}).catch(()=>{})};
+
+  const pb=document.createElement('button');pb.textContent='🔔 Notificaciones';$('mv').appendChild(pb);
+  pb.onclick=async()=>{
+    try{
+      if(!('serviceWorker' in navigator)||!('PushManager' in window)){toast('Este navegador no admite notificaciones (en iPhone, primero agrega la página a la pantalla de inicio)');return}
+      if(await Notification.requestPermission()!=='granted'){toast('Permiso de notificaciones denegado');return}
+      const reg=await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+      let sub=await reg.pushManager.getSubscription();
+      if(!sub){const k=vapid.replace(/-/g,'+').replace(/_/g,'/'),raw=atob(k+'='.repeat((4-k.length%4)%4));
+        sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,c=>c.charCodeAt(0))})}
+      await api('/api/push','POST',sub.toJSON()); await api('/api/test','POST',{});
+      pb.classList.add('on');toast('Notificaciones activadas');
+    }catch(e){toast('No se pudo activar: '+e.message)}
+  };
+
+  async function boot(){
+    const m=await (await api('/api/me')).json();
+    g.style.display='none';$('out').style.display='';vapid=m.vapid;
+    alerts=m.alerts;drawAlerts();
+    mvOn=m.move.on;mvPct=m.move.pct;mvRef=null;$('mvSel').value=String(mvPct);$('mvBtn').classList.toggle('on',mvOn);
+    if(m.data&&m.data.drawings){drawings=m.data.drawings;renderDr()}
+  }
+  $('gBtn').onclick=async()=>{
+    msg.textContent='';
+    try{
+      const r=await api('/api/login','POST',{user:$('gMail').value.trim(),pass:$('gPass').value});
+      if(!r.ok){msg.textContent=r.status===429?'Demasiados intentos, espera unos minutos.':'Usuario o contraseña incorrectos.';return}
+      tok=(await r.json()).token;store.set('tok',tok);$('gPass').value='';await boot();
+    }catch(e){msg.textContent='No se pudo conectar con el servidor.'}
+  };
+  $('gPass').onkeydown=e=>{if(e.key==='Enter')$('gBtn').click()};
+  $('out').onclick=logout;
+  if(tok)boot().catch(()=>{});
+  const chk=()=>{if(tok)api('/api/me').catch(()=>{})};
+  setInterval(chk,120000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});
+})();
 </script>
 </body>
 </html>
