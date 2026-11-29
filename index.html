@@ -20,7 +20,9 @@ button.on{background:var(--ac);border-color:var(--ac);color:#06101e;font-weight:
 .grp{display:flex;gap:4px;flex-wrap:wrap}
 main{flex:1;display:flex;min-height:0}
 #chartWrap{flex:1;min-width:0;position:relative}
-#chart{position:absolute;inset:0}
+#chartWrap{display:flex;flex-direction:column}
+#chart{position:relative;flex:1;min-height:0}
+#macd{height:32%;display:none;border-top:1px solid var(--line)}
 #legend{position:absolute;left:8px;top:6px;z-index:2;font-size:12px;color:var(--mut);pointer-events:none;font-variant-numeric:tabular-nums}
 aside{width:230px;border-left:1px solid var(--line);background:var(--panel);overflow:auto;display:flex;flex-direction:column}
 aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-weight:600}
@@ -53,10 +55,11 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
   <div class="grp" id="tfs"></div>
   <div class="grp" id="inds"></div>
   <div class="grp" id="tools"></div>
+  <div class="grp" id="mv"></div>
   <span id="state">conectando…</span>
 </header>
 <main>
-  <div id="chartWrap"><div id="legend"></div><div id="chart"></div></div>
+  <div id="chartWrap"><div id="legend"></div><div id="chart"></div><div id="macd"></div></div>
   <aside>
     <h3>Lista de seguimiento</h3>
     <div id="wl"></div>
@@ -82,7 +85,7 @@ let raw=[], candles=[], ws=null, alerts=store.get('alerts',[]), last=0;
 const chart=LightweightCharts.createChart($('chart'),{
   layout:{background:{color:'#10151c'},textColor:'#7f8da0'},
   grid:{vertLines:{color:'#1a2330'},horzLines:{color:'#1a2330'}},
-  rightPriceScale:{borderColor:'#243040'},timeScale:{borderColor:'#243040',timeVisible:true,secondsVisible:true},
+  rightPriceScale:{borderColor:'#243040',minimumWidth:70},timeScale:{borderColor:'#243040',timeVisible:true,secondsVisible:true},
   crosshair:{mode:0},autoSize:true});
 const cs=chart.addCandlestickSeries({upColor:'#2bc4a0',downColor:'#f0617a',borderVisible:false,wickUpColor:'#2bc4a0',wickDownColor:'#f0617a'});
 const vol=chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol',lastValueVisible:false,priceLineVisible:false});
@@ -92,6 +95,33 @@ const sma=ln('#f5b83d'), ema=ln('#5aa2ff'), bbU=ln('#8a7cf0'), bbL=ln('#8a7cf0')
 const rsi=ln('#c58bff','rsi'); chart.priceScale('rsi').applyOptions({scaleMargins:{top:.72,bottom:.2},visible:false});
 rsi.createPriceLine({price:70,color:'#4a3a5c',lineWidth:1,lineStyle:2,axisLabelVisible:false});
 rsi.createPriceLine({price:30,color:'#4a3a5c',lineWidth:1,lineStyle:2,axisLabelVisible:false});
+
+// ---- MACD en su propio panel (histograma verde/rojo, línea azul y señal naranja)
+const macdChart=LightweightCharts.createChart($('macd'),{
+  layout:{background:{color:'#10151c'},textColor:'#7f8da0'},
+  grid:{vertLines:{color:'#1a2330'},horzLines:{color:'#1a2330'}},
+  rightPriceScale:{borderColor:'#243040',minimumWidth:70},timeScale:{borderColor:'#243040',timeVisible:true,secondsVisible:true,rightOffset:6},
+  autoSize:true});
+const mh=macdChart.addHistogramSeries({priceLineVisible:false,lastValueVisible:false});
+const ml=macdChart.addLineSeries({color:'#4c9aff',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+const ms=macdChart.addLineSeries({color:'#ff9f43',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+let syncing=false;
+chart.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r&&!syncing){syncing=true;macdChart.timeScale().setVisibleLogicalRange(r);syncing=false}});
+macdChart.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r&&!syncing){syncing=true;chart.timeScale().setVisibleLogicalRange(r);syncing=false}});
+const emaArr=(v,n)=>{const k=2/(n+1);let e;return v.map((x,i)=>e=i?x*k+e*(1-k):x)};
+function paintMacd(){
+  if(!on.macd){mh.setData([]);ml.setData([]);ms.setData([]);return}
+  const cl=candles.map(c=>c.close);
+  const e26=emaArr(cl,26),e12=emaArr(cl,12),mm=e12.map((x,i)=>x-e26[i]),sg=emaArr(mm,9);
+  const H=[],M=[],G=[];
+  candles.forEach((c,i)=>{
+    if(i<35){H.push({time:c.time});M.push({time:c.time});G.push({time:c.time});return}
+    const h=mm[i]-sg[i],ph=mm[i-1]-sg[i-1];
+    H.push({time:c.time,value:h,color:h>=0?(h>=ph?'#2bc4a0':'#2bc4a066'):(h<=ph?'#f0617a':'#f0617a66')});
+    M.push({time:c.time,value:mm[i]});G.push({time:c.time,value:sg[i]});
+  });
+  mh.setData(H);ml.setData(M);ms.setData(G);
+}
 
 // ---- Indicadores
 const SMA=(d,n)=>{const o=[];let s=0;d.forEach((c,i)=>{s+=c.close;if(i>=n)s-=d[i-n].close;if(i>=n-1)o.push({time:c.time,value:s/n})});return o};
@@ -103,6 +133,7 @@ function paintInd(){
   sma.setData(on.sma?SMA(candles,20):[]); ema.setData(on.ema?EMA(candles,50):[]);
   const b=on.bb?BB(candles):{u:[],l:[],mid:[]}; bbU.setData(b.u);bbL.setData(b.l);bbM.setData(b.mid);
   rsi.setData(on.rsi?RSI(candles):[]);
+  paintMacd();
 }
 const fmt=v=>v>=100?v.toFixed(2):v>=1?v.toFixed(3):v.toPrecision(4);
 function paintLegend(c){ if(!c)c=candles[candles.length-1]; if(!c)return;
@@ -123,7 +154,7 @@ async function load(){
     vol.setData(candles.map(c=>({time:c.time,value:c.volume,color:c.close>=c.open?'#2bc4a055':'#f0617a55'})));
     paintInd(); paintLegend(); renderDr(); chart.timeScale().fitContent();
     chart.timeScale().applyOptions({rightOffset:6});
-    updTop(candles[candles.length-1].close); connect();
+    updTop(candles[candles.length-1].close); mvRef=null; connect();
   }catch(e){$('state').textContent='sin datos (revisa tu conexión)'}
 }
 function connect(){
@@ -145,7 +176,7 @@ function connect(){
     const L=candles[candles.length-1];
     if(L&&L.time===c.time)candles[candles.length-1]=c;else{candles.push(c);if((drawings[sym]||[]).some(d=>d.k==='trend'))renderDr()}
     cs.update(c); vol.update({time:c.time,value:c.volume,color:c.close>=c.open?'#2bc4a055':'#f0617a55'});
-    paintInd(); paintLegend(c); updTop(c.close); checkAlerts(c.close);
+    paintInd(); paintLegend(c); updTop(c.close); checkAlerts(c.close); checkMove(c.close);
   };
 }
 let open24=0;
@@ -178,8 +209,7 @@ function checkAlerts(p){
   alerts=alerts.filter(a=>{
     if(a.s!==sym)return true;
     if((a.dir>0&&p>=a.p)||(a.dir<0&&p<=a.p)){
-      toast(`${a.s} llegó a ${fmt(a.p)}`);
-      try{if(window.Notification&&Notification.permission==='granted')new Notification(`${a.s} llegó a ${fmt(a.p)}`)}catch(e){}
+      notify(`${a.s} llegó a ${fmt(a.p)}`,a.dir>0);
       return false}
     return true});
   store.set('alerts',alerts);drawAlerts();
@@ -198,10 +228,32 @@ $('sym').onchange=e=>setSym(e.target.value);
 $('tfs').innerHTML=TFS.map(t=>`<button data-t="${t}">${t}</button>`).join('');
 function markTf(){$('tfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===tf))}
 $('tfs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tf=t;store.set('tf',t);markTf();load()};
-const INDS={sma:'MA 20',ema:'EMA 50',bb:'Bollinger',rsi:'RSI'};
+const INDS={sma:'MA 20',ema:'EMA 50',bb:'Bollinger',rsi:'RSI',macd:'MACD'};
 $('inds').innerHTML=Object.entries(INDS).map(([k,v])=>`<button data-i="${k}">${v}</button>`).join('');
 function markInd(){$('inds').querySelectorAll('button').forEach(b=>b.classList.toggle('on',!!on[b.dataset.i]))}
-$('inds').onclick=e=>{const k=e.target.dataset.i;if(!k)return;on[k]=!on[k];store.set('on',on);markInd();rsi.applyOptions({visible:on.rsi});paintInd()};
+$('inds').onclick=e=>{const k=e.target.dataset.i;if(!k)return;on[k]=!on[k];store.set('on',on);markInd();rsi.applyOptions({visible:on.rsi});$('macd').style.display=on.macd?'block':'none';paintInd();setTimeout(()=>{const r=chart.timeScale().getVisibleLogicalRange();if(r)macdChart.timeScale().setVisibleLogicalRange(r)},80)};
+
+// ---- Avisos de subida y bajada (sonido agudo = sube, grave = baja)
+let mvOn=store.get('mvOn',false), mvPct=store.get('mvPct',0.5), mvRef=null, ac=null;
+function beep(up){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=up===undefined?660:up?880:440;g.gain.value=.15;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.25)}catch(e){}}
+function notify(msg,up){toast(msg);beep(up);try{navigator.vibrate&&navigator.vibrate(up?[120]:[120,80,120])}catch(e){}try{if(window.Notification&&Notification.permission==='granted')new Notification(msg)}catch(e){}}
+function checkMove(p){
+  if(!mvOn)return;
+  if(mvRef==null){mvRef=p;return}
+  const ch=(p/mvRef-1)*100;
+  if(Math.abs(ch)>=mvPct){notify(`${sym} ${ch>0?'▲ subió':'▼ bajó'} ${Math.abs(ch).toFixed(2)}% · ${fmt(p)}`,ch>0);mvRef=p}
+}
+$('mv').innerHTML='<select id="mvSel" aria-label="Variación para avisar">'+[0.1,0.25,0.5,1,2,5].map(v=>`<option value="${v}">${v}%</option>`).join('')+'</select><button id="mvBtn">Avisos sube/baja</button>';
+$('mvSel').value=String(mvPct);
+$('mvBtn').classList.toggle('on',mvOn);
+$('mvSel').onchange=e=>{mvPct=+e.target.value;store.set('mvPct',mvPct);mvRef=null};
+$('mvBtn').onclick=()=>{
+  mvOn=!mvOn;store.set('mvOn',mvOn);mvRef=null;$('mvBtn').classList.toggle('on',mvOn);
+  if(mvOn){
+    beep(); try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
+    toast(`Avisos activados: cada ${mvPct}% de variación`);
+  }else toast('Avisos desactivados');
+};
 
 // ---- Herramientas de dibujo (se guardan por símbolo y sirven en todas las temporalidades)
 let drawings=store.get('dr',{}), tool=null, pend=null, live=[];
@@ -245,6 +297,7 @@ chart.subscribeClick(p=>{
   done({k:tool,t1:pend.t1,p1:pend.p1,t2:p.time,p2:price});
 });
 
+$('macd').style.display=on.macd?'block':'none';
 $('sym').value=sym;markTf();markInd();drawAlerts();load();tickers();setInterval(tickers,15000);
 </script>
 </body>
