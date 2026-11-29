@@ -72,7 +72,7 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 <body>
 <header>
   <select id="sym" aria-label="Símbolo"></select>
-  <span class="price" id="px">–</span><span class="chg" id="chg"></span><button id="cur">₲ Guaraníes</button><button id="out" style="display:none">Salir</button><button id="inst" style="display:none">⬇ Instalar</button>
+  <span class="price" id="px">–</span><span class="chg" id="chg"></span><button id="cur">₲ Guaraníes</button><button id="out" style="display:none">Salir</button><button id="inst" style="display:none">⬇ Instalar</button><span id="venc" style="color:var(--mut);font-size:12px"></span>
   <div class="grp" id="tfs"></div>
   <div class="grp" id="inds"></div>
   <div class="grp" id="tools"></div>
@@ -403,6 +403,7 @@ const API='https://tradin.conectando.top:8443';
   async function boot(){
     const m=await (await api('/api/me')).json();
     g.style.display='none';$('out').style.display='';vapid=m.vapid;
+    $('venc').textContent=m.exp?`Vence ${m.exp} (${m.days} d)`:'';
     alerts=m.alerts;drawAlerts();
     mvOn=m.move.on;mvPct=m.move.pct;mvRef=null;$('mvSel').value=String(mvPct);$('mvBtn').classList.toggle('on',mvOn);
     if(m.data&&m.data.drawings){drawings=m.data.drawings;renderDr()}
@@ -411,7 +412,7 @@ const API='https://tradin.conectando.top:8443';
     msg.textContent='';
     try{
       const r=await api('/api/login','POST',{user:$('gMail').value.trim(),pass:$('gPass').value});
-      if(!r.ok){msg.textContent=r.status===429?'Demasiados intentos, espera unos minutos.':'Usuario o contraseña incorrectos.';return}
+      if(!r.ok){msg.textContent=r.status===429?'Demasiados intentos, espera unos minutos.':r.status===403?'Tu acceso venció o fue bloqueado. Contacta al administrador.':'Usuario o contraseña incorrectos.';return}
       tok=(await r.json()).token;store.set('tok',tok);$('gPass').value='';await boot();
     }catch(e){msg.textContent='No se pudo conectar con el servidor.'}
   };
