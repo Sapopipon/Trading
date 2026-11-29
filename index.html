@@ -288,6 +288,7 @@ let meas=null, measSig='';
 const ov=$('ov'), octx=ov.getContext('2d');
 const durTxt=s=>{s=Math.abs(Math.round(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;
   return d?`${d}d ${h}h`:h?`${h}h ${m}m`:m?`${m}m${x?` ${x}s`:''}`:`${x}s`};
+const money=v=>cur==='PYG'&&rate?fmt(v):'US$ '+(v>=100?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):fmt(v));
 function drawMeas(){
   const el=$('chart'),w=el.clientWidth,h=el.clientHeight,dpr=window.devicePixelRatio||1;
   if(!w||!h)return;
@@ -314,7 +315,7 @@ function drawMeas(){
   octx.strokeStyle=col;octx.lineWidth=1;octx.strokeRect(rx,ry,rw,rh);
   octx.lineWidth=2;octx.beginPath();octx.moveTo(x1,y1);octx.lineTo(x2,y2);octx.stroke();
   [[x1,y1],[x2,y2]].forEach(q=>{octx.fillStyle=col;octx.beginPath();octx.arc(q[0],q[1],4,0,7);octx.fill()});
-  const l1=`${pct>=0?'+':'−'}${Math.abs(pct).toFixed(2)}%  (${fmt(diff)})`,l2=`${bars} velas · ${durTxt(t1-t0)}`;
+  const l1=`${pct>=0?'+':'−'}${Math.abs(pct).toFixed(2)}%  (${money(diff)})`,l2=`${bars} velas · ${durTxt(t1-t0)}`;
   octx.font='600 13px system-ui,sans-serif';
   const bw=Math.max(octx.measureText(l1).width,octx.measureText(l2).width)+18,bh=42;
   const bx=Math.min(Math.max((x1+x2)/2-bw/2,4),Math.max(4,cw-bw-4));
