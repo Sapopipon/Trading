@@ -29,6 +29,7 @@ main{flex:1;display:flex;min-height:0}
 #chartWrap{flex:1;min-width:0;position:relative}
 #chartWrap{display:flex;flex-direction:column}
 #chart{position:relative;flex:1;min-height:0}
+#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:1}
 #macd{height:32%;display:none;border-top:1px solid var(--line)}
 #legend{position:absolute;left:8px;top:6px;z-index:2;font-size:12px;color:var(--mut);pointer-events:none;font-variant-numeric:tabular-nums}
 aside{width:230px;border-left:1px solid var(--line);background:var(--panel);overflow:auto;display:flex;flex-direction:column}
@@ -80,7 +81,7 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
   <span id="state">conectando…</span>
 </header>
 <main>
-  <div id="chartWrap"><div id="legend"></div><div id="chart"></div><div id="macd"></div></div>
+  <div id="chartWrap"><div id="legend"></div><div id="chart"></div><canvas id="ov"></canvas><div id="macd"></div></div>
   <aside>
     <h3>Lista de seguimiento</h3>
     <div id="wl"></div>
@@ -180,7 +181,7 @@ async function load(){
     vol.setData(candles.map(c=>({time:c.time,value:c.volume,color:c.close>=c.open?'#2bc4a055':'#f0617a55'})));
     paintInd(); paintLegend(); renderDr(); chart.timeScale().fitContent();
     chart.timeScale().applyOptions({rightOffset:6});
-    updTop(candles[candles.length-1].close); mvRef=null; connect();
+    updTop(candles[candles.length-1].close); mvRef=null; meas=null; connect();
   }catch(e){$('state').textContent='sin datos (revisa tu conexión)'}
 }
 function connect(){
@@ -282,6 +283,49 @@ $('mvBtn').onclick=()=>{
   }else toast('Avisos desactivados');
 };
 
+// ---- Medir: cambio en % entre dos puntos (como la regla de TradingView). Un toque en el gráfico lo quita.
+let meas=null, measSig='';
+const ov=$('ov'), octx=ov.getContext('2d');
+const durTxt=s=>{s=Math.abs(Math.round(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;
+  return d?`${d}d ${h}h`:h?`${h}h ${m}m`:m?`${m}m${x?` ${x}s`:''}`:`${x}s`};
+function drawMeas(){
+  const el=$('chart'),w=el.clientWidth,h=el.clientHeight,dpr=window.devicePixelRatio||1;
+  if(!w||!h)return;
+  let x1,y1,x2,y2,sig=w+'|'+h+'|none';
+  if(meas){
+    x1=chart.timeScale().timeToCoordinate(meas.a.t);y1=cs.priceToCoordinate(meas.a.p);
+    if(meas.b){x2=chart.timeScale().timeToCoordinate(meas.b.t);y2=cs.priceToCoordinate(meas.b.p)}
+    sig=[w,h,x1,y1,x2,y2,meas.b?1:0,cur,rate].join('|');
+  }
+  if(sig===measSig)return; measSig=sig;
+  if(ov.width!==Math.round(w*dpr)||ov.height!==Math.round(h*dpr)){ov.width=Math.round(w*dpr);ov.height=Math.round(h*dpr);ov.style.width=w+'px';ov.style.height=h+'px'}
+  octx.setTransform(dpr,0,0,dpr,0,0);octx.clearRect(0,0,w,h);
+  if(!meas||x1==null||y1==null)return;
+  const cw=chart.timeScale().width(),ph=h-26;
+  octx.save();octx.beginPath();octx.rect(0,0,cw,ph);octx.clip();
+  if(!meas.b){octx.fillStyle='#ffd166';octx.beginPath();octx.arc(x1,y1,5,0,7);octx.fill();octx.restore();return}
+  if(x2==null||y2==null){octx.restore();return}
+  const up=meas.b.p>=meas.a.p,col=up?'#2bc4a0':'#f0617a';
+  const pct=(meas.b.p/meas.a.p-1)*100,diff=Math.abs(meas.b.p-meas.a.p);
+  const t0=Math.min(meas.a.t,meas.b.t),t1=Math.max(meas.a.t,meas.b.t);
+  const bars=Math.max(0,candles.filter(c=>c.time>=t0&&c.time<=t1).length-1);
+  const rx=Math.min(x1,x2),ry=Math.min(y1,y2),rw=Math.abs(x2-x1),rh=Math.abs(y2-y1);
+  octx.fillStyle=col+'33';octx.fillRect(rx,ry,rw,rh);
+  octx.strokeStyle=col;octx.lineWidth=1;octx.strokeRect(rx,ry,rw,rh);
+  octx.lineWidth=2;octx.beginPath();octx.moveTo(x1,y1);octx.lineTo(x2,y2);octx.stroke();
+  [[x1,y1],[x2,y2]].forEach(q=>{octx.fillStyle=col;octx.beginPath();octx.arc(q[0],q[1],4,0,7);octx.fill()});
+  const l1=`${pct>=0?'+':'−'}${Math.abs(pct).toFixed(2)}%  (${fmt(diff)})`,l2=`${bars} velas · ${durTxt(t1-t0)}`;
+  octx.font='600 13px system-ui,sans-serif';
+  const bw=Math.max(octx.measureText(l1).width,octx.measureText(l2).width)+18,bh=42;
+  const bx=Math.min(Math.max((x1+x2)/2-bw/2,4),Math.max(4,cw-bw-4));
+  const by=Math.min(Math.max(up?ry-bh-6:ry+rh+6,4),Math.max(4,ph-bh-4));
+  octx.fillStyle=col;octx.fillRect(bx,by,bw,bh);
+  octx.fillStyle='#10151c';octx.textBaseline='middle';octx.fillText(l1,bx+9,by+14);
+  octx.font='12px system-ui,sans-serif';octx.fillText(l2,bx+9,by+31);
+  octx.restore();
+}
+(function loop(){try{drawMeas()}catch(e){}requestAnimationFrame(loop)})();
+
 // ---- Herramientas de dibujo (se guardan por símbolo y sirven en todas las temporalidades)
 let drawings=store.get('dr',{}), tool=null, pend=null, live=[];
 const FIB=[0,.236,.382,.5,.618,.786,1], FC=['#7f8da0','#f5b83d','#2bc4a0','#5aa2ff','#c58bff','#f0617a','#7f8da0'];
@@ -304,19 +348,24 @@ function renderDr(){
     }
   });
 }
-const TOOLS={trend:'Línea',h:'Horizontal',fib:'Fibonacci',undo:'Deshacer',clear:'Borrar todo'};
+const TOOLS={trend:'Línea',h:'Horizontal',fib:'Fibonacci',measure:'Medir',undo:'Deshacer',clear:'Borrar todo'};
 $('tools').innerHTML=Object.entries(TOOLS).map(([k,v])=>`<button data-k="${k}">${v}</button>`).join('');
 function markTool(){$('tools').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===tool))}
 $('tools').onclick=e=>{
   const k=e.target.dataset.k; if(!k)return;
   if(k==='undo'){(drawings[sym]||[]).pop();store.set('dr',drawings);renderDr();return}
   if(k==='clear'){drawings[sym]=[];store.set('dr',drawings);renderDr();return}
-  tool=tool===k?null:k; pend=null; markTool();
+  tool=tool===k?null:k; pend=null; meas=null; markTool();
   if(tool)toast(tool==='h'?'Toca el precio donde quieres la línea':'Toca el primer punto');
 };
 chart.subscribeClick(p=>{
-  if(!tool||!p.point||p.time==null)return;
+  if(!tool){if(meas)meas=null;return}
+  if(!p.point||p.time==null)return;
   const price=cs.coordinateToPrice(p.point.y); if(price==null)return;
+  if(tool==='measure'){
+    if(!pend){pend={t1:p.time,p1:price};meas={a:{t:p.time,p:price},b:null};toast('Toca el segundo punto');return}
+    meas={a:{t:pend.t1,p:pend.p1},b:{t:p.time,p:price}};pend=null;tool=null;markTool();return;
+  }
   const done=d=>{(drawings[sym]=drawings[sym]||[]).push(d);store.set('dr',drawings);renderDr();tool=null;pend=null;markTool()};
   if(tool==='h')return done({k:'h',p1:price});
   if(!pend){pend={t1:p.time,p1:price};toast('Toca el segundo punto');return}
@@ -403,7 +452,7 @@ const API='https://tradin.conectando.top:8443';
   async function boot(){
     const m=await (await api('/api/me')).json();
     g.style.display='none';$('out').style.display='';vapid=m.vapid;
-    $('venc').textContent=m.exp?`Vence ${m.exp} (${m.days} d)`:'';
+    $('venc').textContent=(m.exp?`Vence ${m.exp} (${m.days} d)`:'')+(m.dev?` · ${m.dev.n}/${m.dev.max||'∞'} disp.`:'');
     alerts=m.alerts;drawAlerts();
     mvOn=m.move.on;mvPct=m.move.pct;mvRef=null;$('mvSel').value=String(mvPct);$('mvBtn').classList.toggle('on',mvOn);
     if(m.data&&m.data.drawings){drawings=m.data.drawings;renderDr()}
@@ -412,12 +461,12 @@ const API='https://tradin.conectando.top:8443';
     msg.textContent='';
     try{
       const r=await api('/api/login','POST',{user:$('gMail').value.trim(),pass:$('gPass').value});
-      if(!r.ok){msg.textContent=r.status===429?'Demasiados intentos, espera unos minutos.':r.status===403?'Tu acceso venció o fue bloqueado. Contacta al administrador.':'Usuario o contraseña incorrectos.';return}
+      if(!r.ok){const j=await r.json().catch(()=>({}));msg.textContent=r.status===429?'Demasiados intentos, espera unos minutos.':j.error==='limite'?'Límite de dispositivos alcanzado. Cierra sesión en otro dispositivo o pide al administrador que libere una.':r.status===403?'Tu acceso venció o fue bloqueado. Contacta al administrador.':'Usuario o contraseña incorrectos.';return}
       tok=(await r.json()).token;store.set('tok',tok);$('gPass').value='';await boot();
     }catch(e){msg.textContent='No se pudo conectar con el servidor.'}
   };
   $('gPass').onkeydown=e=>{if(e.key==='Enter')$('gBtn').click()};
-  $('out').onclick=logout;
+  $('out').onclick=async()=>{try{await api('/api/logout','POST')}catch(e){}logout()};
   if(tok)boot().catch(()=>{});
   const chk=()=>{if(tok)api('/api/me').catch(()=>{})};
   setInterval(chk,120000);
