@@ -38,13 +38,21 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ac);color:#06101e;padding:10px 16px;border-radius:8px;font-weight:600;display:none;z-index:9}
 #state{color:var(--mut);font-size:12px}
 @media(max-width:760px){
- main{flex-direction:column}
- aside{width:auto;flex-direction:row;border-left:0;border-top:1px solid var(--line);max-height:none;overflow-x:auto;flex:none}
+ header{padding:6px 8px;gap:6px 10px}
+ header .grp{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none;padding-bottom:1px}
+ header .grp::-webkit-scrollbar{display:none}
+ header button,header select{flex:none;padding:5px 9px;font-size:13px;white-space:nowrap}
+ .price{font-size:18px}
+ main{flex-direction:column;min-height:390px}
+ #chartWrap{flex:1 1 auto;min-height:320px}
+ aside{width:auto;flex:none;flex-direction:row;border-left:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;max-height:64px}
  aside h3,.alerts{display:none}
- .wl{border-left:0;border-bottom:3px solid transparent;flex:none;min-width:110px;flex-direction:column;gap:0}
+ #wl{display:flex}
+ .wl{flex:none;min-width:96px;flex-direction:column;gap:0;padding:5px 10px;border-left:0;border-bottom:3px solid transparent;font-size:13px}
  .wl.sel{border-bottom-color:var(--ac)}
  .wl .r{text-align:left}
- #chartWrap{min-height:0}
+ .wl small{display:inline;margin-left:4px;font-size:11px}
+ .wl>div:first-child small{display:none}
 }
 </style>
 </head>
