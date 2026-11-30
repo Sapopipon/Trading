@@ -48,7 +48,31 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 .alerts input{width:100%;min-width:0}
 .al{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;padding:2px 0}
 .al button{padding:0 6px;border:0;background:none;color:var(--dn)}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ac);color:#06101e;padding:10px 16px;border-radius:8px;font-weight:600;display:none;z-index:9}
+#state.live{color:var(--up);font-weight:600}
+#state.warn{color:#f5b83d}
+#state.bad{color:var(--dn)}
+#simBtn{margin-left:auto}
+#simBtn,#menuBtn{font-size:18px;line-height:1;padding:5px 12px}
+.chipPL{font-size:12px;font-weight:700;cursor:pointer;padding:2px 8px;border-radius:10px;background:rgba(0,0,0,.35);white-space:nowrap}
+#menu,#sim{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:flex-end;padding:calc(env(safe-area-inset-top,0px) + 56px) 10px 10px}
+#menu .sheet,#sim .sheet{max-height:calc(100vh - 70px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;width:min(380px,100%);box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#sim .box{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+#sim .box div{display:flex;justify-content:space-between;gap:8px;padding:1px 0}
+#sim .box .big{font-size:18px;font-weight:700}
+#sim .lbl{margin:10px 0 4px;color:var(--mut);font-size:12px}
+#sim .row{display:flex;gap:8px;align-items:center}
+#sim .row input{flex:1;min-width:0}
+#sim .chips{display:flex;gap:6px}
+#sim .chips button{flex:1;padding:8px 4px}
+#sim button.buy{background:#2bc4a0;border-color:#2bc4a0;color:#06101e;font-weight:700}
+#sim button.sellb,#sim .chips.sell button{border-color:#f0617a;color:#f0617a}
+#sim .h{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;border-bottom:1px solid var(--line)}
+#menu .sh-h,#sim .sh-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:15px}
+#menu .lbl{margin:12px 0 6px;color:var(--mut);font-size:12px}
+#menu .hint{margin:0 0 10px;color:var(--mut);font-size:12px}
+#menu .grp{flex-wrap:wrap;gap:8px}
+#menu .grp button,#menu .grp select{padding:9px 12px}
+#toast{z-index:30;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ac);color:#06101e;padding:10px 16px;border-radius:8px;font-weight:600;display:none}
 #state{color:var(--mut);font-size:12px;margin-left:auto;white-space:nowrap}
 #gate{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px}
 #gate .box{width:100%;max-width:320px;display:flex;flex-direction:column;gap:10px}
@@ -78,11 +102,10 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 <body>
 <header>
   <select id="sym" aria-label="Símbolo"></select>
-  <span class="price" id="px">–</span><span class="chg" id="chg"></span><span id="state">conectando…</span><span class="seg" id="curSel"><button data-c="USD">US$ Dólar</button><button data-c="PYG">₲ Guaraníes</button></span><button id="out" style="display:none">Salir</button><button id="inst" style="display:none">⬇ Instalar</button><span id="venc" style="color:var(--mut);font-size:12px"></span>
+  <span class="price" id="px">–</span><span class="chg" id="chg"></span><span id="plchip" class="chipPL" style="display:none" title="Simulador"></span><span id="state" class="warn">conectando…</span><span class="seg" id="curSel"><button data-c="USD">US$ Dólar</button><button data-c="PYG">₲ Guaraníes</button></span><button id="out" style="display:none">Salir</button><button id="inst" style="display:none">⬇ Instalar</button><button id="simBtn" aria-label="Simulador">💰</button><button id="menuBtn" aria-label="Ajustes">☰</button><span id="venc" style="color:var(--mut);font-size:12px"></span>
   <div class="grp" id="tfs"></div>
   <div class="grp" id="inds"></div>
   <div class="grp" id="tools"></div>
-  <div class="grp" id="mv"></div>
 </header>
 <main>
   <div id="chartWrap"><div id="legend"></div><div id="chart"></div><canvas id="ov"></canvas><div id="macd"></div></div>
@@ -95,6 +118,34 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
     </div>
   </aside>
 </main>
+<div id="menu"><div class="sheet">
+  <div class="sh-h"><b>Ajustes</b><button id="menuX" aria-label="Cerrar">✕</button></div>
+  <p class="hint">Elige el porcentaje de variación y activa los avisos de subida y bajada, las alertas de precio y las notificaciones.</p>
+  <div class="grp" id="mv"></div>
+  <div class="lbl">Velas envolventes</div>
+  <div class="grp"><button id="engBtn">Avisar envolventes</button></div>
+  <div class="grp" id="engTfs"></div>
+  <p class="hint" style="margin-top:8px">Te avisa cuando cierra una vela envolvente (alcista ▲ o bajista ▼) en las monedas de la lista, en las temporalidades marcadas.</p>
+</div></div>
+<div id="sim"><div class="sheet">
+  <div class="sh-h"><b>Simulador · dinero no real</b><button id="simX" aria-label="Cerrar">✕</button></div>
+  <div id="simSetup">
+    <p class="hint">Elige cuánto dinero ficticio quieres usar para practicar y ver cuánto ganarías o perderías con cada movimiento. No se compra nada de verdad.</p>
+    <div class="row"><input id="simCap" type="number" inputmode="decimal" placeholder="Capital inicial"><button id="simStart" class="buy">Crear</button></div>
+  </div>
+  <div id="simMain" style="display:none">
+    <div class="box" id="simSum"></div>
+    <div class="box" id="simPos"></div>
+    <div class="lbl">Comprar <span id="simAvail"></span></div>
+    <div class="row"><input id="simAmt" type="number" inputmode="decimal" placeholder="Monto"><button id="simBuy" class="buy">Comprar</button></div>
+    <div class="chips" id="simPct" style="margin-top:6px"><button data-p="25">25%</button><button data-p="50">50%</button><button data-p="75">75%</button><button data-p="100">Todo</button></div>
+    <div class="lbl">Vender lo que tienes de esta moneda</div>
+    <div class="chips sell" id="simSell"><button data-p="25">25%</button><button data-p="50">50%</button><button data-p="75">75%</button><button data-p="100">Todo</button></div>
+    <div class="lbl">Historial</div><div id="simHist"></div>
+    <div class="lbl">Ajustes</div>
+    <div class="row"><span style="color:var(--mut);font-size:12px">Comisión %</span><input id="simFee" type="number" step="0.01" inputmode="decimal" style="max-width:90px"><button id="simReset" class="sellb">Reiniciar</button></div>
+  </div>
+</div></div>
 <div id="gate"><div class="box"><h2>Iniciar sesión</h2>
   <input id="gMail" type="text" placeholder="Usuario" autocomplete="username" autocapitalize="none">
   <input id="gPass" type="password" placeholder="Contraseña" autocomplete="current-password">
@@ -105,6 +156,7 @@ const REST='https://data-api.binance.vision/api/v3', WS='wss://data-stream.binan
 const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','LINKUSDT'];
 const TFS=['1s','2s','5s','15s','1m','5m','15m','1h','4h','1d'];
 const $=id=>document.getElementById(id);
+const setState=(t,c)=>{const e=$('state');e.textContent=t;e.className=c};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let sym=store.get('sym','BTCUSDT'), tf=store.get('tf2','5s'), on=store.get('on',{sma:true,ema:false,bb:false,rsi:true});
 const secStep=t=>t.endsWith('s')?parseInt(t):0, baseTf=t=>secStep(t)?'1s':t;
@@ -170,6 +222,34 @@ function stepInd(i){                       // indicadores de la vela i, usando l
   }
   return o;
 }
+// ---- Velas envolventes (flecha verde ▲ = alcista, flecha roja ▼ = bajista)
+// Alcista: una vela roja seguida de una verde cuyo cuerpo "envuelve" al de la roja, después de una baja (antes de la vela envuelta el precio venía bajando).
+// Bajista: una vela verde seguida de una roja que envuelve su cuerpo, después de una subida.
+// Para evitar ruido, el cuerpo de la vela envolvente debe ser al menos como el promedio de las 10 anteriores.
+const engMk=new Map();
+function engAt(i){
+  if(i<12)return null;
+  const bd=x=>Math.abs(x.close-x.open),c=candles[i],p=candles[i-1],bc=bd(c),bp=bd(p);
+  if(!bc||!bp)return null;
+  let avg=0;for(let j=i-10;j<i;j++)avg+=bd(candles[j]);avg/=10;
+  if(bc<avg)return null;
+  const tol=bp*0.1;                         // la apertura puede quedar apenas fuera del cierre anterior
+  if(p.close<p.open&&c.close>c.open&&c.open<=p.close+tol&&c.close>=p.open&&candles[i-2].close<candles[i-5].close)
+    return{time:c.time,position:'belowBar',color:'#2bc4a0',shape:'arrowUp',size:2};
+  if(p.close>p.open&&c.close<c.open&&c.open>=p.close-tol&&c.close<=p.open&&candles[i-2].close>candles[i-5].close)
+    return{time:c.time,position:'aboveBar',color:'#f0617a',shape:'arrowDown',size:2};
+  return null;
+}
+function engFull(){
+  engMk.clear();
+  for(let i=12;i<candles.length;i++){const m=engAt(i);if(m)engMk.set(m.time,m)}
+  cs.setMarkers([...engMk.values()]);
+}
+function engTick(){                        // solo revisa la última vela (puede aparecer o desaparecer mientras se forma)
+  const i=candles.length-1,t=candles[i].time,m=engAt(i),had=engMk.get(t);
+  if(m&&(!had||had.shape!==m.shape)){engMk.set(t,m);cs.setMarkers([...engMk.values()])}
+  else if(!m&&had){engMk.delete(t);cs.setMarkers([...engMk.values()])}
+}
 function paintInd(){                       // recálculo completo (al cargar o al activar/desactivar un indicador)
   for(const k in ST)ST[k].length=0;
   const A={sma:[],ema:[],bu:[],bl:[],bm:[],rsi:[],h:[],m:[],g:[]};
@@ -186,6 +266,7 @@ function paintInd(){                       // recálculo completo (al cargar o a
   });
   sma.setData(A.sma);ema.setData(A.ema);bbU.setData(A.bu);bbL.setData(A.bl);bbM.setData(A.bm);
   rsi.setData(A.rsi);mh.setData(A.h);ml.setData(A.m);ms.setData(A.g);
+  if(on.eng)engFull();else{engMk.clear();cs.setMarkers([])}
 }
 function tickInd(){                        // solo la última vela
   const i=candles.length-1,t=candles[i].time,o=stepInd(i);
@@ -194,6 +275,7 @@ function tickInd(){                        // solo la última vela
   if(on.bb&&o.bu!=null){bbU.update({time:t,value:o.bu});bbL.update({time:t,value:o.bl});bbM.update({time:t,value:o.bm})}
   if(on.rsi&&o.rsi!=null)rsi.update({time:t,value:o.rsi});
   if(on.macd&&o.h!=null){mh.update({time:t,value:o.h,color:o.hc});ml.update({time:t,value:o.m});ms.update({time:t,value:o.g})}
+  if(on.eng)engTick();
 }
 let cur=store.get('cur','USD'), rate=store.get('rate',null);
 const fmt=v=>cur==='PYG'&&rate?'₲ '+Math.round(v*rate).toLocaleString('es-PY'):(v>=100?v.toFixed(2):v>=1?v.toFixed(3):v.toPrecision(4));
@@ -205,7 +287,7 @@ chart.subscribeCrosshairMove(p=>{const d=p.seriesData&&p.seriesData.get(cs);pain
 let stale=false;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stale){stale=false;load()}});
 async function load(){
-  $('state').textContent='cargando…';
+  setState('cargando…','warn');
   if(ws){ws.onclose=null;ws.close()}
   try{
     const r=await fetch(`${REST}/klines?symbol=${sym}&interval=${baseTf(tf)}&limit=${secStep(tf)?1000:500}`);
@@ -218,12 +300,12 @@ async function load(){
     paintInd(); paintLegend(); renderDr(); chart.timeScale().fitContent();
     chart.timeScale().applyOptions({rightOffset:6});
     updTop(candles[candles.length-1].close); mvRef=null; meas=null; connect();
-  }catch(e){$('state').textContent='sin datos (revisa tu conexión)'}
+  }catch(e){setState('sin datos (revisa tu conexión)','bad')}
 }
 function connect(){
   ws=new WebSocket(WS+sym.toLowerCase()+'@kline_'+baseTf(tf));
-  ws.onopen=()=>$('state').textContent='en vivo';
-  ws.onclose=()=>{$('state').textContent='reconectando…';setTimeout(connect,2000)};
+  ws.onopen=()=>setState('en vivo','live');
+  ws.onclose=()=>{setState('reconectando…','warn');setTimeout(connect,2000)};
   ws.onmessage=m=>{
     if(document.hidden){stale=true;return}
     const k=JSON.parse(m.data).k;
@@ -238,7 +320,7 @@ function connect(){
       c=agg(raw.slice(i),n)[0];
     }
     const L=candles[candles.length-1];
-    if(L&&L.time===c.time)candles[candles.length-1]=c;else{candles.push(c);extendTrends(c)}
+    if(L&&L.time===c.time)candles[candles.length-1]=c;else{candles.push(c);extendTrends(c);engClosed()}
     cs.update(c); vol.update({time:c.time,value:c.volume,color:c.close>=c.open?'#2bc4a055':'#f0617a55'});
     tickInd(); paintLegend(c); updTop(c.close); checkAlerts(c.close); checkMove(c.close);
     if(candles.length>3000){candles.splice(0,1000);cs.setData(candles);vol.setData(candles.map(q=>({time:q.time,value:q.volume,color:q.close>=q.open?'#2bc4a055':'#f0617a55'})));paintInd();renderDr()}
@@ -248,7 +330,7 @@ let open24=0;
 function updTop(p){
   $('px').textContent=fmt(p);
   if(open24){const ch=(p/open24-1)*100;$('chg').textContent=(ch>=0?'+':'')+ch.toFixed(2)+'%';$('chg').className='chg '+(ch>=0?'up':'dn')}
-  document.title=fmt(p)+' '+sym;
+  document.title=fmt(p)+' '+sym;try{updSim()}catch(e){}
 }
 
 // ---- Lista de seguimiento
@@ -256,7 +338,7 @@ async function tickers(){
   try{
     const r=await fetch(`${REST}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(SYMS))}`);
     const d=await r.json();
-    $('wl').innerHTML=d.map(t=>{const ch=+t.priceChangePercent;
+    $('wl').innerHTML=d.map(t=>{const ch=+t.priceChangePercent;PX[t.symbol]=+t.lastPrice;
       if(t.symbol===sym)open24=+t.openPrice;
       return `<div class="wl ${t.symbol===sym?'sel':''}" data-s="${t.symbol}"><div>${t.symbol.replace('USDT','')}<small>USDT</small></div><div class="r">${fmt(+t.lastPrice)}<small class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
     $('wl').querySelectorAll('.wl').forEach(e=>e.onclick=()=>setSym(e.dataset.s));
@@ -295,7 +377,7 @@ $('sym').onchange=e=>setSym(e.target.value);
 $('tfs').innerHTML=TFS.map(t=>`<button data-t="${t}">${t}</button>`).join('');
 function markTf(){$('tfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===tf))}
 $('tfs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tf=t;store.set('tf2',t);markTf();load()};
-const INDS={sma:'MA 20',ema:'EMA 50',bb:'Bollinger',rsi:'RSI',macd:'MACD'};
+const INDS={sma:'MA 20',ema:'EMA 50',bb:'Bollinger',rsi:'RSI',macd:'MACD',eng:'Envolvente'};
 $('inds').innerHTML=Object.entries(INDS).map(([k,v])=>`<button data-i="${k}">${v}</button>`).join('');
 function markInd(){$('inds').querySelectorAll('button').forEach(b=>b.classList.toggle('on',!!on[b.dataset.i]))}
 $('inds').onclick=e=>{const k=e.target.dataset.i;if(!k)return;on[k]=!on[k];store.set('on',on);markInd();rsi.applyOptions({visible:on.rsi});$('macd').style.display=on.macd?'block':'none';paintInd();setTimeout(()=>{const r=chart.timeScale().getVisibleLogicalRange();if(r)macdChart.timeScale().setVisibleLogicalRange(r)},80)};
@@ -442,6 +524,127 @@ $('curSel').onclick=e=>{
 };
 getRate();setInterval(getRate,1800000);applyCur();
 
+
+// ---- Simulador con dinero no real (todo se guarda en dólares; se muestra en la moneda elegida)
+let sim=store.get('sim',null); if(!sim||sim.cash0==null)sim=null;
+const PX={};
+const toUSD=v=>cur==='PYG'&&rate?v/rate:v, fromUSD=v=>cur==='PYG'&&rate?v*rate:v;
+const smoney=v=>(v>=0?'+':'−')+money(Math.abs(v));
+const spct=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2)+'%';
+const pxOf=s=>s===sym&&candles.length?candles[candles.length-1].close:PX[s];
+const qty=q=>q>=100?q.toFixed(2):q>=1?q.toFixed(4):q.toPrecision(4);
+// --- cuentas
+function simDoBuy(S,s,usd,p){const fee=usd*S.fee/100,q=(usd-fee)/p,P=S.pos[s]||(S.pos[s]={q:0,cost:0});P.q+=q;P.cost+=usd;S.cash-=usd;const t={t:Date.now(),s,side:'C',q,px:p,usd,pl:null};S.tr.unshift(t);return t}
+function simDoSell(S,s,frac,p){const P=S.pos[s],f=1-S.fee/100,qs=frac>=1?P.q:P.q*frac,cost=P.cost*(qs/P.q),usd=qs*p*f,pl=usd-cost;S.cash+=usd;S.real+=pl;P.q-=qs;P.cost-=cost;if(frac>=1||P.q<1e-12)delete S.pos[s];const t={t:Date.now(),s,side:'V',q:qs,px:p,usd,pl};S.tr.unshift(t);return t}
+function simStats(){
+  const f=1-sim.fee/100;let eq=sim.cash;
+  for(const s in sim.pos){const p=pxOf(s);eq+=p!=null?sim.pos[s].q*p*f:sim.pos[s].cost}
+  const P=sim.pos[sym],p=pxOf(sym);let ps=null;
+  if(P&&p!=null){const val=P.q*p*f;ps={q:P.q,avg:P.cost/P.q,val,pl:val-P.cost,pct:(val/P.cost-1)*100}}
+  return{eq,pl:eq-sim.cash0,plPct:(eq/sim.cash0-1)*100,ps,p};
+}
+const simSave=()=>{sim.tr=sim.tr.slice(0,100);store.set('sim',sim)};
+// --- pantalla
+const simEl=$('sim'), sc=v=>v>=0?'up':'dn', coin=s=>s.replace('USDT','');
+function updSim(){
+  const chip=$('plchip');
+  if(!sim){chip.style.display='none';return}
+  const st=simStats();
+  if(st.ps){chip.style.display='';chip.textContent='💰 '+spct(st.ps.pct);chip.className='chipPL '+sc(st.ps.pl)}else chip.style.display='none';
+  if(simEl.style.display!=='flex')return;
+  $('simSum').innerHTML=`<div class="big"><span>Total</span><span>${money(st.eq)}</span></div>
+    <div><span>Ganancia / pérdida</span><b class="${sc(st.pl)}">${smoney(st.pl)} (${spct(st.plPct)})</b></div>
+    <div><span>Efectivo</span><span>${money(sim.cash)}</span></div>
+    <div><span>Ya realizado</span><span class="${sc(sim.real)}">${smoney(sim.real)}</span></div>`;
+  $('simPos').innerHTML=st.ps
+    ?`<div class="big"><span>${coin(sym)}</span><span>${money(st.p)}</span></div>
+      <div><span>Tienes</span><span>${qty(st.ps.q)} ${coin(sym)}</span></div>
+      <div><span>Precio medio de compra</span><span>${money(st.ps.avg)}</span></div>
+      <div><span>Valor ahora</span><span>${money(st.ps.val)}</span></div>
+      <div><span>Ganancia / pérdida</span><b class="${sc(st.ps.pl)}">${smoney(st.ps.pl)} (${spct(st.ps.pct)})</b></div>`
+    :`<div class="big"><span>${coin(sym)}</span><span>${st.p!=null?money(st.p):'–'}</span></div><div><span>Sin posición en esta moneda</span><span></span></div>`;
+  $('simAvail').textContent='· disponible '+money(sim.cash);
+  $('simAmt').placeholder='Monto ('+(cur==='PYG'&&rate?'₲':'US$')+')';
+}
+function simHist(){
+  $('simHist').innerHTML=sim.tr.length?sim.tr.slice(0,15).map(t=>{
+    const d=new Date(t.t).toLocaleString('es-PY',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    return `<div class="h"><span>${d} · ${t.side==='C'?'Compra':'Venta'} ${coin(t.s)}</span><span>${money(t.usd)}${t.pl!=null?` · <b class="${sc(t.pl)}">${smoney(t.pl)}</b>`:''}</span></div>`}).join(''):'<div class="hint" style="margin:0">Aún no hay operaciones.</div>';
+}
+function simShow(){
+  $('simSetup').style.display=sim?'none':'';$('simMain').style.display=sim?'':'none';
+  $('simCap').placeholder='Capital inicial ('+(cur==='PYG'&&rate?'₲':'US$')+')';
+  if(sim){$('simFee').value=sim.fee;simHist()}
+  updSim();
+}
+const openSim=v=>{simEl.style.display=v?'flex':'none';if(v)simShow()};
+$('simBtn').onclick=()=>openSim(true);
+$('plchip').onclick=()=>openSim(true);
+$('simX').onclick=()=>openSim(false);
+simEl.onclick=e=>{if(e.target===simEl)openSim(false)};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')openSim(false)});
+$('simStart').onclick=()=>{
+  const v=toUSD(parseFloat($('simCap').value));
+  if(!(v>0)){toast('Escribe un capital mayor que cero');return}
+  sim={cash0:v,cash:v,fee:0.1,pos:{},real:0,tr:[]};simSave();$('simCap').value='';simShow();
+};
+$('simPct').onclick=e=>{
+  const pc=+e.target.dataset.p;if(!pc||!sim)return;
+  const v=fromUSD(sim.cash*pc/100);$('simAmt').value=cur==='PYG'&&rate?Math.floor(v):(Math.floor(v*100)/100);
+};
+$('simBuy').onclick=()=>{
+  const usd=toUSD(parseFloat($('simAmt').value)),p=pxOf(sym);
+  if(!(usd>0)){toast('Escribe el monto a comprar');return}
+  if(p==null){toast('Aún no hay precio');return}
+  if(usd>sim.cash+1e-9){toast('No te alcanza el efectivo');return}
+  const t=simDoBuy(sim,sym,usd,p);simSave();$('simAmt').value='';simHist();updSim();
+  toast(`Compra: ${qty(t.q)} ${coin(sym)} a ${money(p)}`);
+};
+$('simSell').onclick=e=>{
+  const pc=+e.target.dataset.p;if(!pc||!sim)return;
+  const p=pxOf(sym);
+  if(!sim.pos[sym]){toast('No tienes '+coin(sym)+' para vender');return}
+  const t=simDoSell(sim,sym,pc/100,p);simSave();simHist();updSim();
+  toast(`Venta: ${qty(t.q)} ${coin(sym)} a ${money(p)} · ${smoney(t.pl)}`);
+};
+$('simFee').onchange=e=>{if(!sim)return;const f=parseFloat(e.target.value);sim.fee=f>=0&&f<=5?f:0.1;e.target.value=sim.fee;simSave();updSim()};
+$('simReset').onclick=()=>{
+  if(!confirm('¿Reiniciar el simulador? Se borran el capital, las posiciones y el historial.'))return;
+  sim=null;store.set('sim',null);simShow();
+};
+
+// ---- Aviso de velas envolventes (sonido agudo = alcista, grave = bajista)
+const ENG_TFS=['1m','5m','15m','1h','4h','1d'];
+let eng=store.get('eng',{on:false,tfs:['15m']}), engLocal=true, ensurePush=null;
+if(!eng||!Array.isArray(eng.tfs))eng={on:false,tfs:['15m']};
+let engSave=()=>store.set('eng',eng);
+function engRender(){
+  $('engBtn').classList.toggle('on',eng.on);
+  $('engBtn').textContent=eng.on?'Avisos de envolvente: activados':'Avisar envolventes';
+  $('engTfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',eng.tfs.includes(b.dataset.t)));
+}
+$('engTfs').innerHTML=ENG_TFS.map(t=>`<button data-t="${t}">${t}</button>`).join('');
+$('engTfs').onclick=e=>{
+  const t=e.target.dataset.t;if(!t)return;
+  eng.tfs=eng.tfs.includes(t)?eng.tfs.filter(x=>x!==t):[...eng.tfs,t];
+  if(!eng.tfs.length)eng.tfs=[t];
+  engSave();engRender();
+};
+$('engBtn').onclick=()=>{
+  eng.on=!eng.on;engSave();engRender();
+  if(eng.on){
+    if(ensurePush){if(window.Notification&&Notification.permission!=='granted')ensurePush()}
+    else try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
+    toast('Avisos de envolvente activados: '+eng.tfs.join(', '));
+  }else toast('Avisos de envolvente desactivados');
+};
+engRender();
+function engClosed(){                      // sin servidor: avisa al cerrar una vela de la moneda y el tiempo que estás mirando
+  if(!engLocal||!eng.on||!eng.tfs.includes(tf))return;
+  const i=candles.length-2,m=engAt(i);if(!m)return;
+  notify(`${m.shape==='arrowUp'?'▲ Envolvente alcista':'▼ Envolvente bajista'} · ${sym.replace('USDT','')} ${tf} · cierre ${fmt(candles[i].close)}`,m.shape==='arrowUp');
+}
+
 // ---- Acceso y avisos con tu propio servidor (pon aquí la dirección de tu DuckDNS)
 const API='https://tradin.conectando.top:8443';
 (function(){
@@ -477,7 +680,7 @@ const API='https://tradin.conectando.top:8443';
   $('mvSel').onchange=e=>{mvPct=+e.target.value;mvSave()};
   $('mvBtn').onclick=()=>{mvOn=!mvOn;$('mvBtn').classList.toggle('on',mvOn);mvSave();toast(mvOn?`Avisos activados: cada ${mvPct}% en todas las monedas`:'Avisos desactivados')};
 
-  const orig=store.set; store.set=(k,v)=>{orig(k,v);if(k==='dr'&&tok)api('/api/data/drawings','PUT',{v}).catch(()=>{})};
+  const orig=store.set; store.set=(k,v)=>{orig(k,v);if(tok&&(k==='dr'||k==='sim'))api('/api/data/'+(k==='dr'?'drawings':'sim'),'PUT',{v}).catch(()=>{})};
 
   const pb=document.createElement('button');pb.textContent='🔔 Notificaciones';$('mv').appendChild(pb);
   pb.onclick=async()=>{
@@ -493,6 +696,8 @@ const API='https://tradin.conectando.top:8443';
     }catch(e){toast('No se pudo activar: '+e.message)}
   };
 
+  engLocal=false; ensurePush=()=>pb.onclick();
+  engSave=()=>{store.set('eng',eng);api('/api/eng','PUT',eng).catch(()=>{})};
   async function boot(){
     const m=await (await api('/api/me')).json();
     g.style.display='none';$('out').style.display='';vapid=m.vapid;
@@ -500,6 +705,8 @@ const API='https://tradin.conectando.top:8443';
     alerts=m.alerts;drawAlerts();
     mvOn=m.move.on;mvPct=m.move.pct;mvRef=null;$('mvSel').value=String(mvPct);$('mvBtn').classList.toggle('on',mvOn);
     if(m.data&&m.data.drawings){drawings=m.data.drawings;renderDr()}
+    sim=(m.data&&m.data.sim&&m.data.sim.cash0!=null)?m.data.sim:null;updSim();
+    if(m.eng&&Array.isArray(m.eng.tfs)){eng=m.eng;engRender()}
   }
   $('gBtn').onclick=async()=>{
     msg.textContent='';
@@ -523,6 +730,13 @@ let instEv=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;if(!matchMedia('(display-mode: standalone)').matches)$('inst').style.display=''});
 $('inst').onclick=async()=>{if(!instEv)return;instEv.prompt();await instEv.userChoice;instEv=null;$('inst').style.display='none'};
 window.addEventListener('appinstalled',()=>{$('inst').style.display='none';toast('Aplicación instalada')});
+
+// ---- Menú de ajustes (☰)
+const menuEl=$('menu'), openMenu=v=>{menuEl.style.display=v?'flex':'none'};
+$('menuBtn').onclick=()=>openMenu(true);
+$('menuX').onclick=()=>openMenu(false);
+menuEl.onclick=e=>{if(e.target===menuEl)openMenu(false)};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')openMenu(false)});
 </script>
 </body>
 </html>
