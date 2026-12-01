@@ -684,7 +684,7 @@ $('engTfs').onclick=e=>{
 $('engBtn').onclick=()=>{
   eng.on=!eng.on;engSave();engRender();
   if(eng.on){
-    if(ensurePush){if(window.Notification&&Notification.permission!=='granted')ensurePush()}
+    if(ensurePush)ensurePush();
     else try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
     toast('Avisos de envolvente activados: '+eng.tfs.join(', '));
   }else toast('Avisos de envolvente desactivados');
@@ -748,7 +748,7 @@ const API='https://tradin.conectando.top:8443';
   };
 
   engLocal=false; ensurePush=()=>pb.onclick();
-  engSave=()=>{store.set('eng',eng);api('/api/eng','PUT',eng).catch(()=>{})};
+  engSave=async()=>{store.set('eng',eng);try{const r=await api('/api/eng','PUT',eng);if(!r.ok)throw 0}catch(e){toast('El servidor no guardó este ajuste: actualiza server.js en el VPS')}};
   async function boot(){
     const m=await (await api('/api/me')).json();
     g.style.display='none';$('out').style.display='';vapid=m.vapid;
