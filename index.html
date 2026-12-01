@@ -159,7 +159,8 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 <div id="toast"></div>
 <script>
 const REST='https://data-api.binance.vision/api/v3', WS='wss://data-stream.binance.vision/ws/';
-const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','LINKUSDT'];
+const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','LINKUSDT','PAXGUSDT'];
+const LBL={PAXGUSDT:'PAXGUSDT · Oro'};   // PAXG = 1 onza troy de oro
 const TFS=['1s','2s','5s','15s','1m','5m','15m','1h','4h','1d'];
 const $=id=>document.getElementById(id);
 const setState=(t,c)=>{const e=$('state');e.textContent=t;e.className=c};
@@ -390,7 +391,7 @@ async function tickers(){
     const d=await r.json();
     $('wl').innerHTML=d.map(t=>{const ch=+t.priceChangePercent;PX[t.symbol]=+t.lastPrice;
       if(t.symbol===sym)open24=+t.openPrice;
-      return `<div class="wl ${t.symbol===sym?'sel':''}" data-s="${t.symbol}"><div>${t.symbol.replace('USDT','')}<small>USDT</small></div><div class="r">${fmt(+t.lastPrice)}<small class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
+      return `<div class="wl ${t.symbol===sym?'sel':''}" data-s="${t.symbol}"><div>${t.symbol.replace('USDT','')}<small>${t.symbol==='PAXGUSDT'?'Oro':'USDT'}</small></div><div class="r">${fmt(+t.lastPrice)}<small class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
     $('wl').querySelectorAll('.wl').forEach(e=>e.onclick=()=>setSym(e.dataset.s));
     if(candles.length)updTop(candles[candles.length-1].close);
   }catch(e){}
@@ -421,7 +422,7 @@ $('alAdd').onclick=()=>{
 };
 
 // ---- Controles
-$('sym').innerHTML=SYMS.map(s=>`<option>${s}</option>`).join('');
+$('sym').innerHTML=SYMS.map(s=>`<option value="${s}">${LBL[s]||s}</option>`).join('');
 function setSym(s){sym=s;store.set('sym',s);$('sym').value=s;open24=0;drawAlerts();load();tickers()}
 $('sym').onchange=e=>setSym(e.target.value);
 $('tfs').innerHTML=TFS.map(t=>`<button data-t="${t}">${t}</button>`).join('');
