@@ -161,12 +161,14 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 const REST='https://data-api.binance.vision/api/v3', WS='wss://data-stream.binance.vision/ws/';
 const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','LINKUSDT','PAXGUSDT'];
 const LBL={PAXGUSDT:'PAXGUSDT · Oro'};   // PAXG = 1 onza troy de oro
-const TFS=['1s','2s','5s','15s','1m','5m','15m','1h','4h','1d'];
+const TFS=['1s','2s','5s','15s','1m','5m','7m','11m','15m','30m','1h','4h','1d'];
 const $=id=>document.getElementById(id);
 const setState=(t,c)=>{const e=$('state');e.textContent=t;e.className=c};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let sym=store.get('sym','BTCUSDT'), tf=store.get('tf2','5s'), on=store.get('on',{sma:true,ema:false,bb:false,rsi:true});
-const secStep=t=>t.endsWith('s')?parseInt(t):0, baseTf=t=>secStep(t)?'1s':t;
+// Temporalidades que Binance no ofrece se arman juntando velas más chicas: [vela base, tamaño del grupo en segundos]
+const AGG={'1s':['1s',1],'2s':['1s',2],'5s':['1s',5],'15s':['1s',15],'7m':['1m',420],'11m':['1m',660]};
+const secStep=t=>AGG[t]?AGG[t][1]:0, baseTf=t=>AGG[t]?AGG[t][0]:t;
 const agg=(d,n)=>{const o=[];d.forEach(c=>{const t=Math.floor(c.time/n)*n,L=o[o.length-1];if(L&&L.time===t){L.high=Math.max(L.high,c.high);L.low=Math.min(L.low,c.low);L.close=c.close;L.volume+=c.volume}else o.push({...c,time:t})});return o};
 let raw=[], candles=[], ws=null, alerts=store.get('alerts',[]), last=0;
 
@@ -330,7 +332,7 @@ chart.subscribeCrosshairMove(p=>{const d=p.seriesData&&p.seriesData.get(cs);pain
 let stale=false;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stale){stale=false;load()}});
 async function getRows(){
-  const n=secStep(tf),b=baseTf(tf),pages=n?Math.min(3,Math.ceil(430*n/1000)):1;   // en segundos se piden varias páginas para tener historial
+  const n=secStep(tf),b=baseTf(tf),pages=n?Math.min(3,Math.ceil(430*n/(b==='1m'?60:1)/1000)):1;   // en segundos se piden varias páginas para tener historial
   let all=[],end=null;
   for(let pg=0;pg<pages;pg++){
     const r=await fetch(`${REST}/klines?symbol=${sym}&interval=${b}&limit=1000${end?`&endTime=${end}`:''}`);
@@ -665,7 +667,7 @@ $('simReset').onclick=()=>{
 };
 
 // ---- Aviso de velas envolventes (sonido agudo = alcista, grave = bajista)
-const ENG_TFS=['1m','5m','15m','1h','4h','1d'];
+const ENG_TFS=['1m','5m','7m','11m','15m','30m','1h','4h','1d'];
 let eng=store.get('eng',{on:false,tfs:['15m']}), engLocal=true, ensurePush=null;
 if(!eng||!Array.isArray(eng.tfs))eng={on:false,tfs:['15m']};
 let engSave=()=>store.set('eng',eng);
