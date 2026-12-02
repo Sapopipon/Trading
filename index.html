@@ -169,8 +169,10 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
 <div id="toast"></div>
 <script>
 const REST='https://data-api.binance.vision/api/v3', WS='wss://data-stream.binance.vision/ws/';
-const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','LINKUSDT','PAXGUSDT'];
-const LBL={PAXGUSDT:'PAXGUSDT · Oro'};   // PAXG = 1 onza troy de oro
+// XAUUSDT = oro (contrato perpetuo de Binance Futures que sigue el precio del oro spot). Futuros: sin velas en segundos.
+const FREST='https://fapi.binance.com/fapi/v1', FWS='wss://fstream.binance.com/ws/', FUT=new Set(['XAUUSDT']), isFut=x=>FUT.has(x);
+const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','LINKUSDT','PAXGUSDT','XAUUSDT'];
+const LBL={PAXGUSDT:'PAXGUSDT · Oro',XAUUSDT:'XAUUSD · Oro spot'};   // PAXG = 1 onza troy de oro
 const TFS=['1s','2s','5s','15s','1m','5m','7m','11m','15m','30m','1h','4h','1d'];
 const $=id=>document.getElementById(id);
 const setState=(t,c)=>{const e=$('state');e.textContent=t;e.className=c};
@@ -410,7 +412,7 @@ async function getRows(){
   const n=secStep(tf),b=baseTf(tf),pages=n?Math.min(n<=15?3:6,Math.ceil(430*n/baseSec(tf)/1000)):1;   // en segundos se piden varias páginas para tener historial
   let all=[],end=null;
   for(let pg=0;pg<pages;pg++){
-    const r=await fetch(`${REST}/klines?symbol=${sym}&interval=${b}&limit=1000${end?`&endTime=${end}`:''}`);
+    const r=await fetch(`${isFut(sym)?FREST:REST}/klines?symbol=${sym}&interval=${b}&limit=1000${end?`&endTime=${end}`:''}`);
     if(!r.ok){if(pg)break;throw new Error(r.status)}
     const k=await r.json();if(!k.length)break;
     all=k.concat(all);end=k[0][0]-1;
@@ -418,6 +420,7 @@ async function getRows(){
   return all.map(x=>({time:x[0]/1000,open:+x[1],high:+x[2],low:+x[3],close:+x[4],volume:+x[5]}));
 }
 async function load(){
+  if(isFut(sym)&&baseTf(tf)==='1s'){tf='1m';store.set('tf2',tf);markTf();toast('XAUUSD no tiene velas en segundos: se usa 1m')}
   setState('cargando…','warn');
   if(ws){ws.onclose=null;ws.close()}
   try{
@@ -431,7 +434,7 @@ async function load(){
   }catch(e){setState('sin datos (revisa tu conexión)','bad')}
 }
 function connect(){
-  ws=new WebSocket(WS+sym.toLowerCase()+'@kline_'+baseTf(tf));
+  ws=new WebSocket((isFut(sym)?FWS:WS)+sym.toLowerCase()+'@kline_'+baseTf(tf));
   ws.onopen=()=>setState('en vivo','live');
   ws.onclose=()=>{setState('reconectando…','warn');setTimeout(connect,2000)};
   ws.onmessage=m=>{
@@ -464,11 +467,12 @@ function updTop(p){
 // ---- Lista de seguimiento
 async function tickers(){
   try{
-    const r=await fetch(`${REST}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(SYMS))}`);
+    const [r,...fr]=await Promise.all([fetch(`${REST}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(SYMS.filter(x=>!isFut(x))))}`),...SYMS.filter(isFut).map(x=>fetch(`${FREST}/ticker/24hr?symbol=${x}`).catch(()=>null))]);
     const d=await r.json();
+    for(const f of fr)try{if(f&&f.ok){const o=await f.json();if(o&&o.symbol)d.push(o)}}catch(e){}
     $('wl').innerHTML=d.map(t=>{const ch=+t.priceChangePercent;PX[t.symbol]=+t.lastPrice;
       if(t.symbol===sym)open24=+t.openPrice;
-      return `<div class="wl ${t.symbol===sym?'sel':''}" data-s="${t.symbol}"><div>${t.symbol.replace('USDT','')}<small>${t.symbol==='PAXGUSDT'?'Oro':'USDT'}</small></div><div class="r">${fmt(+t.lastPrice)}<small class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
+      return `<div class="wl ${t.symbol===sym?'sel':''}" data-s="${t.symbol}"><div>${t.symbol.replace('USDT','')}<small>${t.symbol==='PAXGUSDT'||t.symbol==='XAUUSDT'?'Oro':'USDT'}</small></div><div class="r">${fmt(+t.lastPrice)}<small class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
     $('wl').querySelectorAll('.wl').forEach(e=>e.onclick=()=>setSym(e.dataset.s));
     if(candles.length)updTop(candles[candles.length-1].close);
   }catch(e){}
