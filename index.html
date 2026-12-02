@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Trading">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="indicators.js"></script>
 <style>
 :root{--bg:#10151c;--panel:#161d27;--line:#243040;--tx:#d8e0ea;--mut:#7f8da0;--up:#2bc4a0;--dn:#f0617a;--ac:#5aa2ff;color-scheme:dark}
 *{box-sizing:border-box}
@@ -42,6 +43,7 @@ main{flex:1;display:flex;min-height:0}
 #legI{font-size:11px;margin-top:2px;line-height:1.5}
 #legI span{margin-right:10px;white-space:nowrap}
 #macd{height:32%;display:none;border-top:1px solid var(--line)}
+.pane{height:26%;display:none;border-top:1px solid var(--line)}
 #legend{position:absolute;left:8px;top:6px;z-index:2;font-size:12px;color:var(--mut);pointer-events:none;font-variant-numeric:tabular-nums}
 aside{width:230px;border-left:1px solid var(--line);background:var(--panel);overflow:auto;display:flex;flex-direction:column}
 aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-weight:600}
@@ -114,7 +116,7 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
   <div class="grp" id="tools"></div>
 </header>
 <main>
-  <div id="chartWrap"><div id="legend"><div id="legL"></div><div id="legI"></div></div><div id="chart"></div><canvas id="ov"></canvas><div id="rsiWrap"><div id="rsiP"></div><div id="rsiBand"></div><div id="rsiLeg"></div></div><div id="macd"></div></div>
+  <div id="chartWrap"><div id="legend"><div id="legL"></div><div id="legI"></div></div><div id="chart"></div><canvas id="ov"></canvas><div id="rsiWrap"><div id="rsiP"></div><div id="rsiBand"></div><div id="rsiLeg"></div></div><div id="macd"></div><div id="dualP" class="pane"></div><div id="stoP" class="pane"></div></div>
   <aside>
     <h3>Lista de seguimiento</h3>
     <div id="wl"></div>
@@ -132,6 +134,10 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
   <div class="grp"><button id="engBtn">Avisar envolventes</button></div>
   <div class="grp" id="engTfs"></div>
   <p class="hint" style="margin-top:8px">Te avisa cuando cierra una vela envolvente (alcista ▲ o bajista ▼) en las monedas de la lista, en las temporalidades marcadas.</p>
+  <div class="lbl">Stoch RSI y divergencias</div>
+  <div class="grp"><button id="sgSt">Avisar Stoch RSI</button><button id="sgDv">Avisar divergencias</button><button id="sgHd">Ocultas</button></div>
+  <div class="grp" id="sgTfs"></div>
+  <p class="hint" style="margin-top:8px">Avisos al cerrar la vela (usan el servidor). "Ocultas" cambia las divergencias regulares por ocultas, también en el gráfico.</p>
 </div></div>
 <div id="sim"><div class="sheet">
   <div class="sh-h"><b>Simulador · dinero no real</b><button id="simX" aria-label="Cerrar">✕</button></div>
@@ -167,8 +173,25 @@ const setState=(t,c)=>{const e=$('state');e.textContent=t;e.className=c};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let sym=store.get('sym','BTCUSDT'), tf=store.get('tf2','5s'), on=store.get('on',{sma:true,ema:false,bb:false,rsi:true});
 // Temporalidades que Binance no ofrece se arman juntando velas más chicas: [vela base, tamaño del grupo en segundos]
-const AGG={'1s':['1s',1],'2s':['1s',2],'5s':['1s',5],'15s':['1s',15],'7m':['1m',420],'11m':['1m',660]};
-const secStep=t=>AGG[t]?AGG[t][1]:0, baseTf=t=>AGG[t]?AGG[t][0]:t;
+// Cualquier temporalidad en segundos, minutos, horas o días: si Binance no la ofrece, se arma juntando velas de la base más grande que la divida
+const NAT={'1m':60,'3m':180,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'6h':21600,'8h':28800,'12h':43200,'1d':86400};
+const tfSec=t=>{const m=/^(\d{1,5})([smhd])$/.exec(t);return m?+m[1]*{s:1,m:60,h:3600,d:86400}[m[2]]:0};
+const AGGc={};
+function aggOf(t){if(t in AGGc)return AGGc[t];let r=null;if(!NAT[t]){const n=tfSec(t);let b='1s',bv=1;for(const k in NAT)if(n%NAT[k]===0&&NAT[k]<n&&NAT[k]>bv){b=k;bv=NAT[k]}r=[b,n,bv]}return AGGc[t]=r}
+const secStep=t=>{const a=aggOf(t);return a?a[1]:0}, baseTf=t=>{const a=aggOf(t);return a?a[0]:t}, baseSec=t=>{const a=aggOf(t);return a?a[2]:0};
+function normTf(v,min){                  // "30s", "3 min", "2 horas"... -> "30s", "3m", "2h"
+  const m=/^(\d{1,5})\s*(s|seg|segundos?|m|min|minutos?|h|hs|horas?|d|dias?|días?)$/i.exec(String(v||'').trim());
+  if(!m)return null;const u=m[2][0].toLowerCase(),k=(+m[1])+u,n=tfSec(k);
+  return n>=(min||1)&&n<=604800?k:null;
+}
+function askTf(alerts){
+  const v=prompt(alerts?'Temporalidad para los avisos (mínimo 1 minuto). Ejemplos: 3m, 45m, 2h':'Temporalidad en segundos, minutos u horas. Ejemplos: 30s, 3m, 2h.\nSi ya está en tu lista personalizada, se quita.');
+  if(v==null)return null;
+  let t=normTf(v,alerts?60:1);
+  if(t&&alerts&&t.endsWith('s')){const n=tfSec(t);t=n%60?null:(n/60)+'m'}
+  if(!t)toast(alerts?'Usa minutos u horas, por ejemplo 3m, 45m o 2h':'No entendí esa temporalidad. Ejemplos: 30s, 3m, 2h');
+  return t;
+}
 const agg=(d,n)=>{const o=[];d.forEach(c=>{const t=Math.floor(c.time/n)*n,L=o[o.length-1];if(L&&L.time===t){L.high=Math.max(L.high,c.high);L.low=Math.min(L.low,c.low);L.close=c.close;L.volume+=c.volume}else o.push({...c,time:t})});return o};
 let raw=[], candles=[], ws=null, alerts=store.get('alerts',[]), last=0;
 
@@ -211,7 +234,13 @@ function placeBand(n=0){                   // franja azul entre 30 y 70, como en
 }
 new ResizeObserver(()=>placeBand()).observe($('rsiWrap'));
 let syncing=false;
-const panes=()=>[chart,macdChart,rsiChart];
+const mkPane=id=>LightweightCharts.createChart($(id),{layout:{background:{color:'#10151c'},textColor:'#7f8da0'},grid:{vertLines:{color:'#1a2330'},horzLines:{color:'#1a2330'}},rightPriceScale:{borderColor:'#243040',minimumWidth:70},timeScale:{borderColor:'#243040',timeVisible:true,secondsVisible:true,rightOffset:6},autoSize:true});
+const dualChart=mkPane('dualP'), stoChart=mkPane('stoP');
+const lnS=ch=>ch.addLineSeries({lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+const dH=dualChart.addHistogramSeries({priceLineVisible:false,lastValueVisible:false}), dM1=lnS(dualChart), dS1=lnS(dualChart), dM2=lnS(dualChart), dS2=lnS(dualChart);
+const sK=stoChart.addLineSeries({color:'#b388ff',lineWidth:2,priceLineVisible:false,lastValueVisible:true,priceFormat:{type:'price',precision:2,minMove:0.01}});
+[[99.9,'#f0617a'],[0.2,'#2bc4a0']].forEach(([pr,col])=>sK.createPriceLine({price:pr,color:col,lineWidth:1,lineStyle:2,axisLabelVisible:true,title:''}));
+const panes=()=>[chart,macdChart,rsiChart,dualChart,stoChart];
 panes().forEach(ch=>ch.timeScale().subscribeVisibleLogicalRangeChange(r=>{
   if(r&&!syncing){syncing=true;panes().forEach(o=>{if(o!==ch)o.timeScale().setVisibleLogicalRange(r)});syncing=false}
 }));
@@ -254,6 +283,48 @@ function stepInd(i){                       // indicadores de la vela i, usando l
 // Bajista: una vela verde seguida de una roja que envuelve su cuerpo, después de una subida.
 // Para evitar ruido, el cuerpo de la vela envolvente debe ser al menos como el promedio de las 10 anteriores.
 const engMk=new Map();
+let divMk=[], divLines=[], sig=store.get('sig',{stoch:false,div:false,hid:false,tfs:['15m']});
+if(!sig||!Array.isArray(sig.tfs))sig={stoch:false,div:false,hid:false,tfs:['15m']};
+function setMk(){cs.setMarkers([...engMk.values(),...divMk].sort((a,b)=>a.time-b.time))}
+// ---- Dual MACD (12,26,9 y 48,104,36), Stoch RSI y divergencias (ver indicators.js)
+const put=(se,arr,full)=>{if(full)se.setData(arr);else if(arr.length)se.update(arr[0])};
+let xN=0;
+function paintExtra(full){
+  const n=candles.length;if(!n)return;
+  const cl=candles.map(c=>c.close),a0=full?0:n-1;
+  if(on.macd2){
+    const a=Ind.macd(cl,12,26,9),b=Ind.macd(cl,48,104,36),P={h:[],m1:[],s1:[],m2:[],s2:[]};
+    for(let i=a0;i<n;i++){
+      const t=candles[i].time,c1=a.m[i]>=a.s[i]?'#4c9aff':'#F57F17',c2=b.m[i]>=b.s[i]?'#0BF814':'#FF0B0B',h=b.h[i],hp=i?b.h[i-1]:h;
+      P.h.push({time:t,value:h,color:h>=0?(h>hp?'#0BF814':'#FFCDD2'):(h<hp?'#FF0B0B':'#B2DFDB')});
+      P.m1.push({time:t,value:a.m[i],color:c1});P.s1.push({time:t,value:a.s[i],color:c1});P.m2.push({time:t,value:b.m[i],color:c2});P.s2.push({time:t,value:b.s[i],color:c2});
+    }
+    put(dH,P.h,full);put(dM1,P.m1,full);put(dS1,P.s1,full);put(dM2,P.m2,full);put(dS2,P.s2,full);
+  }
+  if(on.stoch){
+    const r=Ind.stochRsi(cl),P=[];
+    for(let i=a0;i<n;i++)if(isFinite(r.k[i]))P.push({time:candles[i].time,value:r.k[i]});
+    put(sK,P,full);
+    if(full||xN!==n)sK.setMarkers(r.ev.map(e=>({time:candles[e.i].time,position:e.dir>0?'belowBar':'aboveBar',color:e.dir>0?'#0BF814':'#FF0B0B',shape:'circle',size:1})));
+  }
+  if(full||(on.div&&xN!==n))paintDiv();
+  xN=n;
+}
+function paintDiv(){
+  divLines.forEach(x=>{try{chart.removeSeries(x)}catch(e){}});divLines=[];divMk=[];
+  if(on.div&&candles.length>60){
+    const from=Math.max(0,candles.length-1500),sl=candles.slice(from),M=new Map();
+    const bars=sl.map(c=>({o:c.open,h:c.high,l:c.low,c:c.close,v:c.volume}));
+    Ind.divAll(bars,{hidden:!!sig.hid}).forEach(d=>M.set(d.kind+d.p,d));   // la última versión de cada línea (como la "animación" del original)
+    [...M.values()].sort((a,b)=>a.i-b.i).slice(-40).forEach(d=>{
+      const neg=d.kind==='neg',col=neg?'#ff2b2b':'#00e676',t1=sl[d.p].time,t2=sl[d.i].time;
+      const x=chart.addLineSeries({color:col,lineWidth:d.count<=2?2:d.count<=5?3:d.count<=8?4:5,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+      x.setData([{time:t1,value:d.y1},{time:t2,value:d.y2}]);divLines.push(x);
+      divMk.push({time:t2,position:neg?'aboveBar':'belowBar',color:col,shape:'circle',text:String(d.count),size:1});
+    });
+  }
+  setMk();
+}
 function engAt(i){
   if(i<12)return null;
   const bd=x=>Math.abs(x.close-x.open),c=candles[i],p=candles[i-1],bc=bd(c),bp=bd(p);
@@ -270,12 +341,12 @@ function engAt(i){
 function engFull(){
   engMk.clear();
   for(let i=12;i<candles.length;i++){const m=engAt(i);if(m)engMk.set(m.time,m)}
-  cs.setMarkers([...engMk.values()]);
+  setMk();
 }
 function engTick(){                        // solo revisa la última vela (puede aparecer o desaparecer mientras se forma)
   const i=candles.length-1,t=candles[i].time,m=engAt(i),had=engMk.get(t);
-  if(m&&(!had||had.shape!==m.shape)){engMk.set(t,m);cs.setMarkers([...engMk.values()])}
-  else if(!m&&had){engMk.delete(t);cs.setMarkers([...engMk.values()])}
+  if(m&&(!had||had.shape!==m.shape)){engMk.set(t,m);setMk()}
+  else if(!m&&had){engMk.delete(t);setMk()}
 }
 let stepLast={};
 function paintInd(){                       // recálculo completo (al cargar o al activar/desactivar un indicador)
@@ -295,9 +366,9 @@ function paintInd(){                       // recálculo completo (al cargar o a
   });
   sma.setData(A.sma);ema.setData(A.ema);ema200.setData(A.e200);bbU.setData(A.bu);bbL.setData(A.bl);bbM.setData(A.bm);
   rsi.setData(A.rsi);mh.setData(A.h);ml.setData(A.m);ms.setData(A.g);
-  if(on.eng)engFull();else{engMk.clear();cs.setMarkers([])}
+  if(on.eng)engFull();else{engMk.clear();setMk()}
   if(candles.length)legSet(stepLast);
-  placeBand();
+  paintExtra(true);placeBand();
 }
 function tickInd(){                        // solo la última vela
   const i=candles.length-1,t=candles[i].time,o=stepInd(i);
@@ -308,7 +379,7 @@ function tickInd(){                        // solo la última vela
   if(on.rsi&&o.rsi!=null)rsi.update({time:t,value:o.rsi});
   if(on.macd&&o.h!=null){mh.update({time:t,value:o.h,color:o.hc});ml.update({time:t,value:o.m});ms.update({time:t,value:o.g})}
   if(on.eng)engTick();
-  legSet(o);
+  paintExtra(false);legSet(o);
 }
 let cur=store.get('cur','USD'), rate=store.get('rate',null);
 const fmt=v=>cur==='PYG'&&rate?'₲ '+Math.round(v*rate).toLocaleString('es-PY'):(v>=100?v.toFixed(2):v>=1?v.toFixed(3):v.toPrecision(4));
@@ -332,7 +403,7 @@ chart.subscribeCrosshairMove(p=>{const d=p.seriesData&&p.seriesData.get(cs);pain
 let stale=false;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stale){stale=false;load()}});
 async function getRows(){
-  const n=secStep(tf),b=baseTf(tf),pages=n?Math.min(3,Math.ceil(430*n/(b==='1m'?60:1)/1000)):1;   // en segundos se piden varias páginas para tener historial
+  const n=secStep(tf),b=baseTf(tf),pages=n?Math.min(n<=15?3:6,Math.ceil(430*n/baseSec(tf)/1000)):1;   // en segundos se piden varias páginas para tener historial
   let all=[],end=null;
   for(let pg=0;pg<pages;pg++){
     const r=await fetch(`${REST}/klines?symbol=${sym}&interval=${b}&limit=1000${end?`&endTime=${end}`:''}`);
@@ -427,13 +498,22 @@ $('alAdd').onclick=()=>{
 $('sym').innerHTML=SYMS.map(s=>`<option value="${s}">${LBL[s]||s}</option>`).join('');
 function setSym(s){sym=s;store.set('sym',s);$('sym').value=s;open24=0;drawAlerts();load();tickers()}
 $('sym').onchange=e=>setSym(e.target.value);
-$('tfs').innerHTML=TFS.map(t=>`<button data-t="${t}">${t}</button>`).join('');
+let ctf=store.get('ctf',[]);if(!Array.isArray(ctf))ctf=[];
+function renderTfs(){$('tfs').innerHTML=[...TFS,...ctf.filter(t=>!TFS.includes(t))].map(t=>`<button data-t="${t}">${t}</button>`).join('')+'<button data-add="1" title="Temporalidad personalizada">＋</button>';markTf()}
 function markTf(){$('tfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===tf))}
-$('tfs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tf=t;store.set('tf2',t);markTf();load()};
-const INDS={sma:'MA 20',ema:'EMA 50',ema200:'EMA 200',bb:'Bollinger',rsi:'RSI',macd:'MACD',eng:'Envolvente'};
+$('tfs').onclick=e=>{
+  if(e.target.dataset.add){
+    const t=askTf(false);if(!t)return;
+    if(!TFS.includes(t)&&ctf.includes(t)){ctf=ctf.filter(x=>x!==t);store.set('ctf',ctf);renderTfs();toast('Quitada: '+t);return}
+    if(!TFS.includes(t)){if(ctf.length>=12){toast('Máximo 12 temporalidades personalizadas');return}ctf.push(t);store.set('ctf',ctf)}
+    tf=t;store.set('tf2',t);renderTfs();load();return;
+  }
+  const t=e.target.dataset.t;if(!t)return;tf=t;store.set('tf2',t);markTf();load()};
+renderTfs();
+const INDS={sma:'MA 20',ema:'EMA 50',ema200:'EMA 200',bb:'Bollinger',rsi:'RSI',macd:'MACD',eng:'Envolvente',macd2:'Dual MACD',stoch:'Stoch RSI',div:'Diverg.'};
 $('inds').innerHTML=Object.entries(INDS).map(([k,v])=>`<button data-i="${k}">${v}</button>`).join('');
 function markInd(){$('inds').querySelectorAll('button').forEach(b=>b.classList.toggle('on',!!on[b.dataset.i]))}
-$('inds').onclick=e=>{const k=e.target.dataset.i;if(!k)return;on[k]=!on[k];store.set('on',on);markInd();$('rsiWrap').style.display=on.rsi?'block':'none';$('macd').style.display=on.macd?'block':'none';paintInd();setTimeout(()=>{const r=chart.timeScale().getVisibleLogicalRange();if(r){macdChart.timeScale().setVisibleLogicalRange(r);rsiChart.timeScale().setVisibleLogicalRange(r)}placeBand()},80)};
+$('inds').onclick=e=>{const k=e.target.dataset.i;if(!k)return;on[k]=!on[k];store.set('on',on);markInd();$('rsiWrap').style.display=on.rsi?'block':'none';$('macd').style.display=on.macd?'block':'none';$('dualP').style.display=on.macd2?'block':'none';$('stoP').style.display=on.stoch?'block':'none';paintInd();setTimeout(()=>{const r=chart.timeScale().getVisibleLogicalRange();if(r){macdChart.timeScale().setVisibleLogicalRange(r);rsiChart.timeScale().setVisibleLogicalRange(r);dualChart.timeScale().setVisibleLogicalRange(r);stoChart.timeScale().setVisibleLogicalRange(r)}placeBand()},80)};
 
 // ---- Avisos de subida y bajada (sonido agudo = sube, grave = baja)
 let mvOn=store.get('mvOn',false), mvPct=store.get('mvPct',0.5), mvRef=null, ac=null;
@@ -550,7 +630,7 @@ chart.subscribeClick(p=>{
   done({k:tool,t1:pend.t1,p1:pend.p1,t2:p.time,p2:price});
 });
 
-$('macd').style.display=on.macd?'block':'none';$('rsiWrap').style.display=on.rsi?'block':'none';
+$('macd').style.display=on.macd?'block':'none';$('rsiWrap').style.display=on.rsi?'block':'none';$('dualP').style.display=on.macd2?'block':'none';$('stoP').style.display=on.stoch?'block':'none';
 $('sym').value=sym;markTf();markInd();drawAlerts();load();tickers();setInterval(tickers,15000);
 
 // ---- Moneda: dólares o guaraníes (cotización de referencia desde open.er-api.com)
@@ -668,16 +748,19 @@ $('simReset').onclick=()=>{
 
 // ---- Aviso de velas envolventes (sonido agudo = alcista, grave = bajista)
 const ENG_TFS=['1m','5m','7m','11m','15m','30m','1h','4h','1d'];
+const tfBtns=sel=>[...ENG_TFS,...sel.filter(t=>!ENG_TFS.includes(t))].map(t=>`<button data-t="${t}">${t}</button>`).join('')+'<button data-add="1" title="Temporalidad personalizada">＋</button>';
 let eng=store.get('eng',{on:false,tfs:['15m']}), engLocal=true, ensurePush=null;
 if(!eng||!Array.isArray(eng.tfs))eng={on:false,tfs:['15m']};
 let engSave=()=>store.set('eng',eng);
 function engRender(){
+  $('engTfs').innerHTML=tfBtns(eng.tfs);
   $('engBtn').classList.toggle('on',eng.on);
   $('engBtn').textContent=eng.on?'Avisos de envolvente: activados':'Avisar envolventes';
   $('engTfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',eng.tfs.includes(b.dataset.t)));
 }
 $('engTfs').innerHTML=ENG_TFS.map(t=>`<button data-t="${t}">${t}</button>`).join('');
 $('engTfs').onclick=e=>{
+  if(e.target.dataset.add){const t=askTf(true);if(!t)return;if(!eng.tfs.includes(t)){if(eng.tfs.length>=6){toast('Máximo 6 temporalidades');return}eng.tfs=[...eng.tfs,t]}engSave();engRender();return}
   const t=e.target.dataset.t;if(!t)return;
   eng.tfs=eng.tfs.includes(t)?eng.tfs.filter(x=>x!==t):[...eng.tfs,t];
   if(!eng.tfs.length)eng.tfs=[t];
@@ -697,6 +780,21 @@ function engClosed(){                      // sin servidor: avisa al cerrar una 
   const i=candles.length-2,m=engAt(i);if(!m)return;
   notify(`${m.shape==='arrowUp'?'▲ Envolvente alcista':'▼ Envolvente bajista'} · ${sym.replace('USDT','')} ${tf} · cierre ${fmt(candles[i].close)}`,m.shape==='arrowUp');
 }
+
+// ---- Avisos de Stoch RSI y divergencias (los envía el servidor al cerrar la vela)
+let sigSave=()=>store.set('sig',sig);
+function sigRender(){
+  $('sgTfs').innerHTML=tfBtns(sig.tfs);
+  $('sgSt').classList.toggle('on',sig.stoch);$('sgDv').classList.toggle('on',sig.div);$('sgHd').classList.toggle('on',sig.hid);
+  $('sgTfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',sig.tfs.includes(b.dataset.t)));
+}
+$('sgTfs').innerHTML=ENG_TFS.map(t=>`<button data-t="${t}">${t}</button>`).join('');
+$('sgTfs').onclick=e=>{if(e.target.dataset.add){const t=askTf(true);if(!t)return;if(!sig.tfs.includes(t)){if(sig.tfs.length>=6){toast('Máximo 6 temporalidades');return}sig.tfs=[...sig.tfs,t]}sigSave();sigRender();return}const t=e.target.dataset.t;if(!t)return;sig.tfs=sig.tfs.includes(t)?sig.tfs.filter(x=>x!==t):[...sig.tfs,t];if(!sig.tfs.length)sig.tfs=[t];sigSave();sigRender()};
+const sigOn=()=>{if(sig.stoch||sig.div){if(ensurePush)ensurePush();else try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}};
+$('sgSt').onclick=()=>{sig.stoch=!sig.stoch;sigSave();sigRender();sigOn()};
+$('sgDv').onclick=()=>{sig.div=!sig.div;sigSave();sigRender();sigOn()};
+$('sgHd').onclick=()=>{sig.hid=!sig.hid;sigSave();sigRender();paintDiv()};
+sigRender();
 
 // ---- Acceso y avisos con tu propio servidor (pon aquí la dirección de tu DuckDNS)
 const API='https://tradin.conectando.top:8443';
@@ -733,7 +831,7 @@ const API='https://tradin.conectando.top:8443';
   $('mvSel').onchange=e=>{mvPct=+e.target.value;mvSave()};
   $('mvBtn').onclick=()=>{mvOn=!mvOn;$('mvBtn').classList.toggle('on',mvOn);mvSave();toast(mvOn?`Avisos activados: cada ${mvPct}% en todas las monedas`:'Avisos desactivados')};
 
-  const orig=store.set; store.set=(k,v)=>{orig(k,v);if(tok&&(k==='dr'||k==='sim'))api('/api/data/'+(k==='dr'?'drawings':'sim'),'PUT',{v}).catch(()=>{})};
+  const orig=store.set; store.set=(k,v)=>{orig(k,v);if(tok&&(k==='dr'||k==='sim'||k==='ctf'))api('/api/data/'+(k==='dr'?'drawings':k==='ctf'?'tfs':'sim'),'PUT',{v}).catch(()=>{})};
 
   const pb=document.createElement('button');pb.textContent='🔔 Notificaciones';$('mv').appendChild(pb);
   pb.onclick=async()=>{
@@ -750,6 +848,7 @@ const API='https://tradin.conectando.top:8443';
   };
 
   engLocal=false; ensurePush=()=>pb.onclick();
+  sigSave=async()=>{store.set('sig',sig);try{const r=await api('/api/sig','PUT',sig);if(!r.ok)throw 0}catch(e){toast('El servidor no guardó este ajuste: actualiza server.js en el VPS')}};
   engSave=async()=>{store.set('eng',eng);try{const r=await api('/api/eng','PUT',eng);if(!r.ok)throw 0}catch(e){toast('El servidor no guardó este ajuste: actualiza server.js en el VPS')}};
   async function boot(){
     const m=await (await api('/api/me')).json();
@@ -758,8 +857,10 @@ const API='https://tradin.conectando.top:8443';
     alerts=m.alerts;drawAlerts();
     mvOn=m.move.on;mvPct=m.move.pct;mvRef=null;$('mvSel').value=String(mvPct);$('mvBtn').classList.toggle('on',mvOn);
     if(m.data&&m.data.drawings){drawings=m.data.drawings;renderDr()}
+    if(m.data&&Array.isArray(m.data.tfs)){ctf=m.data.tfs;renderTfs()}
     sim=(m.data&&m.data.sim&&m.data.sim.cash0!=null)?m.data.sim:null;updSim();
     if(m.eng&&Array.isArray(m.eng.tfs)){eng=m.eng;engRender()}
+    if(m.sig&&Array.isArray(m.sig.tfs)){sig=m.sig;sigRender();paintDiv()}
   }
   $('gBtn').onclick=async()=>{
     msg.textContent='';
