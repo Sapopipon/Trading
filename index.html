@@ -43,6 +43,9 @@ main{flex:1;display:flex;min-height:0}
 #legI{font-size:11px;margin-top:2px;line-height:1.5}
 #legI span{margin-right:10px;white-space:nowrap}
 #macd{height:32%;display:none;border-top:1px solid var(--line)}
+header.min #tfs,header.min #inds,header.min #tools{display:none}
+#tgBar{display:flex;justify-content:flex-end;flex:none;background:var(--panel);border-bottom:1px solid var(--line)}
+#hdrTog{border:0;background:none;color:var(--mut);font-size:14px;line-height:18px;padding:0 22px}
 .pane{height:26%;display:none;border-top:1px solid var(--line)}
 #legend{position:absolute;left:8px;top:6px;z-index:2;font-size:12px;color:var(--mut);pointer-events:none;font-variant-numeric:tabular-nums}
 aside{width:230px;border-left:1px solid var(--line);background:var(--panel);overflow:auto;display:flex;flex-direction:column}
@@ -115,6 +118,7 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
   <div class="grp" id="inds"></div>
   <div class="grp" id="tools"></div>
 </header>
+<div id="tgBar"><button id="hdrTog" aria-label="Mostrar u ocultar opciones" title="Mostrar u ocultar opciones">▲</button></div>
 <main>
   <div id="chartWrap"><div id="legend"><div id="legL"></div><div id="legI"></div></div><div id="chart"></div><canvas id="ov"></canvas><div id="rsiWrap"><div id="rsiP"></div><div id="rsiBand"></div><div id="rsiLeg"></div></div><div id="macd"></div><div id="dualP" class="pane"></div><div id="stoP" class="pane"></div></div>
   <aside>
@@ -884,6 +888,12 @@ let instEv=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;if(!matchMedia('(display-mode: standalone)').matches)$('inst').style.display=''});
 $('inst').onclick=async()=>{if(!instEv)return;instEv.prompt();await instEv.userChoice;instEv=null;$('inst').style.display='none'};
 window.addEventListener('appinstalled',()=>{$('inst').style.display='none';toast('Aplicación instalada')});
+
+// ---- Flechita para ocultar o mostrar las filas de temporalidades, indicadores y herramientas (más espacio para el gráfico)
+const hdrEl=document.querySelector('header');
+function applyHdr(m){hdrEl.classList.toggle('min',m);$('hdrTog').textContent=m?'▼':'▲'}
+applyHdr(!!store.get('hdrMin',false));
+$('hdrTog').onclick=()=>{const m=!hdrEl.classList.contains('min');store.set('hdrMin',m);applyHdr(m)};
 
 // ---- Menú de ajustes (☰)
 const menuEl=$('menu'), openMenu=v=>{menuEl.style.display=v?'flex':'none'};
