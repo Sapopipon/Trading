@@ -142,6 +142,10 @@ aside h3{margin:0;padding:10px 12px 6px;font-size:13px;color:var(--mut);font-wei
   <div class="grp"><button id="sgSt">Avisar Stoch RSI</button><button id="sgDv">Avisar divergencias</button><button id="sgHd">Ocultas</button></div>
   <div class="grp" id="sgTfs"></div>
   <p class="hint" style="margin-top:8px">Avisos al cerrar la vela (usan el servidor). "Ocultas" cambia las divergencias regulares por ocultas, también en el gráfico.</p>
+  <div class="lbl">Alerta RSI (cuando toca una línea)</div>
+  <div class="grp"><button id="rsOn">Avisar RSI</button><button id="rsHi">Línea sup. 70</button><button id="rsLo">Línea inf. 30</button></div>
+  <div class="grp" id="rsTfs"></div>
+  <p class="hint" style="margin-top:8px">Avisa en vivo cuando el RSI 14 toca la línea de arriba o la de abajo (se mueven en el gráfico si las cambias). Vuelve a avisar solo después de que el RSI salga de esa zona. Usa el servidor.</p>
 </div></div>
 <div id="sim"><div class="sheet">
   <div class="sh-h"><b>Simulador · dinero no real</b><button id="simX" aria-label="Cerrar">✕</button></div>
@@ -230,7 +234,10 @@ const rsiChart=LightweightCharts.createChart($('rsiP'),{
   autoSize:true});
 const rsi=rsiChart.addLineSeries({color:'#b388ff',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,
   priceFormat:{type:'price',precision:2,minMove:0.01},autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})});
-[[70,'#7f8da0',2],[50,'#56657a',1],[30,'#7f8da0',2]].forEach(([pr,col,st])=>rsi.createPriceLine({price:pr,color:col,lineWidth:1,lineStyle:st,axisLabelVisible:true,title:''}));
+let rsiA=store.get('rsiA',{on:false,hi:70,lo:30,tfs:['15m']});if(!rsiA||!Array.isArray(rsiA.tfs))rsiA={on:false,hi:70,lo:30,tfs:['15m']};
+let rsiLn=[];
+function drawRsiLn(){rsiLn.forEach(l=>rsi.removePriceLine(l));rsiLn=[[rsiA.hi,'#7f8da0',2],[50,'#56657a',1],[rsiA.lo,'#7f8da0',2]].map(([pr,col,st])=>rsi.createPriceLine({price:pr,color:col,lineWidth:1,lineStyle:st,axisLabelVisible:true,title:''}))}
+drawRsiLn();
 function placeBand(n=0){                   // franja azul entre 30 y 70, como en TradingView
   const b=$('rsiBand');
   if($('rsiWrap').style.display==='none'){b.style.display='none';return}
@@ -804,6 +811,29 @@ $('sgDv').onclick=()=>{sig.div=!sig.div;sigSave();sigRender();sigOn()};
 $('sgHd').onclick=()=>{sig.hid=!sig.hid;sigSave();sigRender();paintDiv()};
 sigRender();
 
+// ---- Alerta RSI en vivo (la calcula el servidor con el precio actual)
+let rsiSave=()=>store.set('rsiA',rsiA);
+function rsiRender(){
+  $('rsTfs').innerHTML=tfBtns(rsiA.tfs);
+  $('rsOn').classList.toggle('on',rsiA.on);$('rsHi').textContent='Línea sup. '+rsiA.hi;$('rsLo').textContent='Línea inf. '+rsiA.lo;
+  $('rsTfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',rsiA.tfs.includes(b.dataset.t)));
+  drawRsiLn();
+}
+function askLvl(w){
+  const v=prompt(w==='hi'?'Línea superior del RSI (de 51 a 99):':'Línea inferior del RSI (de 1 a 49):',rsiA[w]);if(v==null)return;
+  const n=+String(v).replace(',','.');
+  if(!isFinite(n)||(w==='hi'?(n<51||n>99):(n<1||n>49))){toast('Número no válido');return}
+  rsiA[w]=Math.round(n*10)/10;rsiSave();rsiRender();
+}
+$('rsTfs').onclick=e=>{
+  if(e.target.dataset.add){const t=askTf(true);if(!t)return;if(!rsiA.tfs.includes(t)){if(rsiA.tfs.length>=6){toast('Máximo 6 temporalidades');return}rsiA.tfs=[...rsiA.tfs,t]}rsiSave();rsiRender();return}
+  const t=e.target.dataset.t;if(!t)return;
+  rsiA.tfs=rsiA.tfs.includes(t)?rsiA.tfs.filter(x=>x!==t):[...rsiA.tfs,t];if(!rsiA.tfs.length)rsiA.tfs=[t];rsiSave();rsiRender();
+};
+$('rsOn').onclick=()=>{rsiA.on=!rsiA.on;rsiSave();rsiRender();if(rsiA.on){if(ensurePush)ensurePush();else try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}};
+$('rsHi').onclick=()=>askLvl('hi');$('rsLo').onclick=()=>askLvl('lo');
+rsiRender();
+
 // ---- Acceso y avisos con tu propio servidor (pon aquí la dirección de tu DuckDNS)
 const API='https://tradin.conectando.top:8443';
 (function(){
@@ -857,6 +887,7 @@ const API='https://tradin.conectando.top:8443';
 
   engLocal=false; ensurePush=()=>pb.onclick();
   sigSave=async()=>{store.set('sig',sig);try{const r=await api('/api/sig','PUT',sig);if(!r.ok)throw 0}catch(e){toast('El servidor no guardó este ajuste: actualiza server.js en el VPS')}};
+  rsiSave=async()=>{store.set('rsiA',rsiA);try{const r=await api('/api/rsi','PUT',rsiA);if(!r.ok)throw 0}catch(e){toast('El servidor no guardó este ajuste: actualiza server.js en el VPS')}};
   engSave=async()=>{store.set('eng',eng);try{const r=await api('/api/eng','PUT',eng);if(!r.ok)throw 0}catch(e){toast('El servidor no guardó este ajuste: actualiza server.js en el VPS')}};
   async function boot(){
     const m=await (await api('/api/me')).json();
@@ -869,6 +900,7 @@ const API='https://tradin.conectando.top:8443';
     sim=(m.data&&m.data.sim&&m.data.sim.cash0!=null)?m.data.sim:null;updSim();
     if(m.eng&&Array.isArray(m.eng.tfs)){eng=m.eng;engRender()}
     if(m.sig&&Array.isArray(m.sig.tfs)){sig=m.sig;sigRender();paintDiv()}
+    if(m.rsi&&Array.isArray(m.rsi.tfs)){rsiA=m.rsi;rsiRender()}
   }
   $('gBtn').onclick=async()=>{
     msg.textContent='';
