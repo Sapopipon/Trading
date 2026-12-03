@@ -476,7 +476,10 @@ async function getRowsBs(b,pages){
     const q=`pair=${sym}&step=${step}&limit=1000${end?`&end=${end}`:''}`;let k;
     try{
       const r=window.apiFn?await window.apiFn(`/api/${src}/ohlc?`+q):await fetch(`https://www.bitstamp.net/api/v2/ohlc/${sym.toLowerCase()}/?${q.replace('pair='+sym+'&','')}`);
-      if(!r.ok)throw new Error(r.status);
+      if(!r.ok){                              // se dice qué pasó, en vez de un error genérico
+        let m='';try{m=(await r.json()).error||''}catch(e){}
+        const er=new Error(r.status===404||r.status===405?'Oro: tu servidor no está actualizado (git pull + opción 7)':'Oro: la fuente no responde'+(m?' ('+m+')':''));er.user=true;throw er;
+      }
       k=(await r.json()).data.ohlc;
     }catch(e){if(pg)break;throw e}
     if(!k||!k.length)break;
@@ -508,7 +511,7 @@ async function load(){
     paintInd(); paintLegend(); renderDr(); {const n=candles.length;chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-200),to:n+6})}
     chart.timeScale().applyOptions({rightOffset:6});
     updTop(candles[candles.length-1].close); mvRef=null; meas=null; connect();
-  }catch(e){setState('sin datos (revisa tu conexión)','bad')}
+  }catch(e){setState(e&&e.user?e.message:'sin datos (revisa tu conexión)','bad')}
 }
 function onBase(c){                          // recibe la vela base (de Binance o armada con trades de Bitstamp)
   const n=secStep(tf);
