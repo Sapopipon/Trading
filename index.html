@@ -187,8 +187,10 @@ const REST='https://data-api.binance.vision/api/v3', WS='wss://data-stream.binan
 const FREST='https://fapi.binance.com/fapi/v1', FWS='wss://fstream.binance.com/market/ws/', FUT=new Set(['XAUUSDT']), isFut=x=>FUT.has(x);
 // BTCUSD = Bitcoin contra dólar real (Bitstamp, el mismo que muestra TradingView). Sin velas en segundos.
 const BS=new Set(['BTCUSD']), isBs=x=>BS.has(x), BSWS='wss://ws.bitstamp.net';
-const SYMS=['BTCUSDT','BTCUSD','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','LINKUSDT','PAXGUSDT','XAUUSDT'];
-const LBL={PAXGUSDT:'PAXGUSDT · Oro',XAUUSDT:'XAUUSD (Binance)',BTCUSD:'BTCUSD · Bitstamp'};   // PAXG = 1 onza troy de oro
+// XAUUSD (sin T) = oro spot real como TradingView: lo entrega tu servidor (OANDA si tiene token, si no Yahoo Finance). Sin velas en segundos.
+const XAU=new Set(['XAUUSD']), isXau=x=>XAU.has(x);
+const SYMS=['BTCUSDT','BTCUSD','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','LINKUSDT','PAXGUSDT','XAUUSD','XAUUSDT'];
+const LBL={PAXGUSDT:'PAXGUSDT · Oro',XAUUSD:'XAUUSD · Oro spot',XAUUSDT:'XAUUSDT · Oro (Binance)',BTCUSD:'BTCUSD · Bitstamp'};   // PAXG = 1 onza troy de oro
 const TFS=['1s','2s','5s','15s','1m','5m','7m','11m','15m','30m','1h','4h','1d'];
 const $=id=>document.getElementById(id);
 const setState=(t,c)=>{const e=$('state');e.textContent=t;e.className=c};
@@ -199,8 +201,9 @@ let sym=store.get('sym','BTCUSDT'), tf=store.get('tf2','5s'), on=store.get('on',
 const NAT={'1m':60,'3m':180,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'6h':21600,'8h':28800,'12h':43200,'1d':86400};
 const tfSec=t=>{const m=/^(\d{1,5})([smhd])$/.exec(t);return m?+m[1]*{s:1,m:60,h:3600,d:86400}[m[2]]:0};
 const NATB={'1m':60,'3m':180,'5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400,'6h':21600,'12h':43200,'1d':86400,'3d':259200};   // las que ofrece Bitstamp
+const NATX={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'1d':86400};   // las que ofrece el oro spot
 const AGGc={};
-function aggOf(t){const T=isBs(sym)?NATB:NAT,key=(T===NATB?'b':'n')+t;if(key in AGGc)return AGGc[key];let r=null;if(!T[t]){const n=tfSec(t);let b='1s',bv=1;for(const k in T)if(n%T[k]===0&&T[k]<n&&T[k]>bv){b=k;bv=T[k]}r=[b,n,bv]}return AGGc[key]=r}
+function aggOf(t){const T=isBs(sym)?NATB:isXau(sym)?NATX:NAT,key=(T===NATB?'b':T===NATX?'x':'n')+t;if(key in AGGc)return AGGc[key];let r=null;if(!T[t]){const n=tfSec(t);let b='1s',bv=1;for(const k in T)if(n%T[k]===0&&T[k]<n&&T[k]>bv){b=k;bv=T[k]}r=[b,n,bv]}return AGGc[key]=r}
 const secStep=t=>{const a=aggOf(t);return a?a[1]:0}, baseTf=t=>{const a=aggOf(t);return a?a[0]:t}, baseSec=t=>{const a=aggOf(t);return a?a[2]:0};
 function normTf(v,min){                  // "30s", "3 min", "2 horas"... -> "30s", "3m", "2h"
   const m=/^(\d{1,5})\s*(s|seg|segundos?|m|min|minutos?|h|hs|horas?|d|dias?|días?)$/i.exec(String(v||'').trim());
@@ -468,11 +471,11 @@ let stale=false;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stale){stale=false;load()}});
 async function getRowsBs(b,pages){
   await new Promise(r=>setTimeout(r,0));   // deja terminar de arrancar la página (así ya existe el acceso al servidor)
-  const step=NATB[b];let all=[],end=0;
+  const step=(isXau(sym)?NATX:NATB)[b],src=isXau(sym)?'xau':'bs';let all=[],end=0;
   for(let pg=0;pg<pages;pg++){
     const q=`pair=${sym}&step=${step}&limit=1000${end?`&end=${end}`:''}`;let k;
     try{
-      const r=window.apiFn?await window.apiFn('/api/bs/ohlc?'+q):await fetch(`https://www.bitstamp.net/api/v2/ohlc/${sym.toLowerCase()}/?${q.replace('pair='+sym+'&','')}`);
+      const r=window.apiFn?await window.apiFn(`/api/${src}/ohlc?`+q):await fetch(`https://www.bitstamp.net/api/v2/ohlc/${sym.toLowerCase()}/?${q.replace('pair='+sym+'&','')}`);
       if(!r.ok)throw new Error(r.status);
       k=(await r.json()).data.ohlc;
     }catch(e){if(pg)break;throw e}
@@ -483,7 +486,7 @@ async function getRowsBs(b,pages){
 }
 async function getRows(){
   const n=secStep(tf),b=baseTf(tf),pages=n?Math.min(n<=15?3:6,Math.ceil(430*n/baseSec(tf)/1000)):1;   // en segundos se piden varias páginas para tener historial
-  if(isBs(sym))return getRowsBs(b,pages);
+  if(isBs(sym)||isXau(sym))return getRowsBs(b,pages);
   let all=[],end=null;
   for(let pg=0;pg<pages;pg++){
     const r=await fetch(`${isFut(sym)?FREST:REST}/klines?symbol=${sym}&interval=${b}&limit=1000${end?`&endTime=${end}`:''}`);
@@ -494,7 +497,7 @@ async function getRows(){
   return all.map(x=>({time:x[0]/1000,open:+x[1],high:+x[2],low:+x[3],close:+x[4],volume:+x[5]}));
 }
 async function load(){
-  if((isFut(sym)||isBs(sym))&&baseTf(tf)==='1s'){tf='1m';store.set('tf2',tf);markTf();toast('Este par no tiene velas en segundos: se usa 1m')}
+  if((isFut(sym)||isBs(sym)||isXau(sym))&&baseTf(tf)==='1s'){tf='1m';store.set('tf2',tf);markTf();toast('Este par no tiene velas en segundos: se usa 1m')}
   setState('cargando…','warn');
   if(ws){ws.onclose=null;ws.close()}
   try{
@@ -536,6 +539,7 @@ async function pollLive(){                  // plan B: si el stream en vivo no m
 function connect(){
   lastMsg=Date.now();clearInterval(dog);dog=setInterval(()=>{if(Date.now()-lastMsg>15000)pollLive()},3000);
   if(isBs(sym))return connectBs();
+  if(isXau(sym))return connectXau();
   ws=new WebSocket((isFut(sym)?FWS:WS)+sym.toLowerCase()+'@kline_'+baseTf(tf));
   ws.onopen=()=>setState('en vivo','live');
   ws.onclose=()=>{setState('reconectando…','warn');setTimeout(connect,2000)};
@@ -545,6 +549,17 @@ function connect(){
     onBase({time:k.t/1000,open:+k.o,high:+k.h,low:+k.l,close:+k.c,volume:+k.v});
   };
 }
+async function pollXau(){                  // el oro spot no tiene stream: se pide la última vela al servidor cada 2 s
+  if(document.hidden){stale=true;return}
+  if(!window.apiFn)return;
+  try{
+    const step=NATX[baseTf(tf)]||60,r=await window.apiFn(`/api/xau/ohlc?pair=${sym}&step=${step}&limit=2`);if(!r.ok)return;
+    const ref=secStep(tf)?raw:candles,last=ref.length?ref[ref.length-1].time:0;
+    for(const x of (await r.json()).data.ohlc)if(+x.timestamp>=last)onBase({time:+x.timestamp,open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:+x.volume});
+    setState('en vivo (cada 2 s)','live');
+  }catch(e){}
+}
+function connectXau(){clearInterval(dog);dog=setInterval(pollXau,2000);setState('en vivo (cada 2 s)','live')}
 function connectBs(){                        // Bitstamp no manda velas en vivo: se arman con cada operación (trade)
   ws=new WebSocket(BSWS);
   ws.onopen=()=>{ws.send(JSON.stringify({event:'bts:subscribe',data:{channel:'live_trades_'+sym.toLowerCase()}}));setState('en vivo','live')};
@@ -567,15 +582,15 @@ function updTop(p){
 }
 
 // ---- Lista de seguimiento
-const bsTicker=async x=>{try{await new Promise(r=>setTimeout(r,0));const r=window.apiFn?await window.apiFn(`/api/bs/ticker?pair=${x}`):await fetch(`https://www.bitstamp.net/api/v2/ticker/${x.toLowerCase()}/`);if(!r.ok)return null;const o=await r.json();return {ok:true,json:async()=>({...o,symbol:o.symbol||x})}}catch(e){return null}};
+const bsTicker=async x=>{try{await new Promise(r=>setTimeout(r,0));const r=window.apiFn?await window.apiFn(`/api/${isXau(x)?'xau':'bs'}/ticker?pair=${x}`):await fetch(`https://www.bitstamp.net/api/v2/ticker/${x.toLowerCase()}/`);if(!r.ok)return null;const o=await r.json();return {ok:true,json:async()=>({...o,symbol:o.symbol||x})}}catch(e){return null}};
 async function tickers(){
   try{
-    const [r,...fr]=await Promise.all([fetch(`${REST}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(SYMS.filter(x=>!isFut(x)&&!isBs(x))))}`),...SYMS.filter(isFut).map(x=>fetch(`${FREST}/ticker/24hr?symbol=${x}`).catch(()=>null)),...SYMS.filter(isBs).map(bsTicker)]);
+    const [r,...fr]=await Promise.all([fetch(`${REST}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(SYMS.filter(x=>!isFut(x)&&!isBs(x)&&!isXau(x))))}`),...SYMS.filter(isFut).map(x=>fetch(`${FREST}/ticker/24hr?symbol=${x}`).catch(()=>null)),...SYMS.filter(x=>isBs(x)||isXau(x)).map(bsTicker)]);
     const d=await r.json();
     for(const f of fr)try{if(f&&f.ok){const o=await f.json();if(o&&o.last!==undefined){const op=+o.open_24||0;d.push({symbol:o.symbol,lastPrice:o.last,openPrice:op,priceChangePercent:o.percent_change_24!=null?+o.percent_change_24:(op?((+o.last/op-1)*100):0)})}else if(o&&o.symbol)d.push(o)}}catch(e){}
     $('wl').innerHTML=d.map(t=>{const ch=+t.priceChangePercent;PX[t.symbol]=+t.lastPrice;
       if(t.symbol===sym)open24=+t.openPrice;
-      return `<div class="wl ${t.symbol===sym?'sel':''}" data-s="${t.symbol}"><div>${t.symbol.replace('USDT','')}<small>${t.symbol==='PAXGUSDT'||t.symbol==='XAUUSDT'?'Oro':isBs(t.symbol)?'Bitstamp':'USDT'}</small></div><div class="r">${fmt(+t.lastPrice)}<small class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
+      return `<div class="wl ${t.symbol===sym?'sel':''}" data-s="${t.symbol}"><div>${t.symbol.replace('USDT','')}<small>${t.symbol==='PAXGUSDT'||t.symbol==='XAUUSDT'||t.symbol==='XAUUSD'?'Oro':isBs(t.symbol)?'Bitstamp':'USDT'}</small></div><div class="r">${fmt(+t.lastPrice)}<small class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
     $('wl').querySelectorAll('.wl').forEach(e=>e.onclick=()=>setSym(e.dataset.s));
     if(candles.length)updTop(candles[candles.length-1].close);
   }catch(e){}
